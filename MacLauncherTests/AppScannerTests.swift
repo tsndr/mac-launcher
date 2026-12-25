@@ -1,0 +1,102 @@
+import Foundation
+import XCTest
+@testable import MacLauncher
+
+final class AppScannerTests: XCTestCase {
+    private var tempDir: URL!
+    private let scanner = AppScanner()
+
+    override func setUpWithError() throws {
+        tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("MacLauncher-ScannerTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        if let tempDir {
+            try? FileManager.default.removeItem(at: tempDir)
+        }
+    }
+
+    @discardableResult
+    private func createFakeApp(
+        named filename: String,
+        in directory: URL,
+        bundleId: String,
+        displayName: String? = nil,
+        backgroundOnly: Bool = false
+    ) throws -> URL {
+        let appURL = directory.appendingPathComponent("\(filename).app", isDirectory: true)
+        let contentsURL = appURL.appendingPathComponent("Contents", isDirectory: true)
+        try FileManager.default.createDirectory(at: contentsURL, withIntermediateDirectories: true)
+
+        var plist: [String: Any] = [
+            "CFBundleIdentifier": bundleId,
+            "CFBundleName": displayName ?? filename
+        ]
+        if let displayName {
+            plist["CFBundleDisplayName"] = displayName
+        }
+        if backgroundOnly {
+            plist["LSBackgroundOnly"] = true
+        }
+
+        let plistURL = contentsURL.appendingPathComponent("Info.plist")
+        let data = try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
+        try data.write(to: plistURL)
+        return appURL
+    }
+
+    func testDiscoversAppsNestedUtilitiesExcludesBackgroundAgentsAndHandlesSymlinkLoops() throws {
+        let utilitiesDir = tempDir.appendingPathComponent("Utilities", isDirectory: true)
+        try FileManager.default.createDirectory(at: utilitiesDir, withIntermediateDirectories: true)
+
+        try createFakeApp(named: "Alpha", in: tempDir, bundleId: "com.example.alpha", displayName: "Alpha Browser")
+        try createFakeApp(named: "Tool", in: utilitiesDir, bundleId: "com.example.tool")
+        try createFakeApp(named: "Daemon", in: tempDir, bundleId: "com.example.daemon", backgroundOnly: true)
+
+        // Create a symlink pointing back to the root to verify cycle safety.
+        let loopLink = utilitiesDir.appendingPathComponent("LoopBack")
+        try FileManager.default.createSymbolicLink(at: loopLink, withDestinationURL: tempDir)
+
+        let apps = scanner.scan(directories: [tempDir])
+        let bundleIDs = Set(apps.compactMap(\.bundleIdentifier))
+
+        XCTAssertEqual(bundleIDs, ["com.example.alpha", "com.example.tool"])
+        let alpha = try XCTUnwrap(apps.first { $0.bundleIdentifier == "com.example.alpha" })
+        XCTAssertTrue(alpha.alternateNames.contains("Alpha Browser") || alpha.displayName == "Alpha Browser")
+    }
+
+    func testDetectsNewlyInstalledAndRemovedAppImmediately() throws {
+        try createFakeApp(named: "Initial", in: tempDir, bundleId: "com.example.initial")
+        let firstScan = scanner.scan(directories: [tempDir])
+        XCTAssertEqual(firstScan.count, 1)
+
+        let sigBefore = scanner.directoryModificationSignature(for: [tempDir])
+        let addedURL = try createFakeApp(named: "FreshInstall", in: tempDir, bundleId: "com.example.fresh")
+
+        let secondScan = scanner.scan(directories: [tempDir])
+        XCTAssertEqual(secondScan.count, 2)
+        XCTAssertTrue(secondScan.contains { $0.bundleIdentifier == "com.example.fresh" })
+
+        try FileManager.default.removeItem(at: addedURL)
+        let thirdScan = scanner.scan(directories: [tempDir])
+        XCTAssertEqual(thirdScan.count, 1)
+        XCTAssertFalse(thirdScan.contains { $0.bundleIdentifier == "com.example.fresh" })
+        XCTAssertFalse(sigBefore.isEmpty)
+    }
+
+    func testDeduplicatesSameBundleAcrossDirectories() throws {
+        let dirA = tempDir.appendingPathComponent("DirA", isDirectory: true)
+        let dirB = tempDir.appendingPathComponent("DirB", isDirectory: true)
+        try FileManager.default.createDirectory(at: dirA, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: dirB, withIntermediateDirectories: true)
+
+        try createFakeApp(named: "Safari", in: dirA, bundleId: "com.apple.Safari")
+        try createFakeApp(named: "Safari", in: dirB, bundleId: "com.apple.Safari")
+
+        let apps = scanner.scan(directories: [dirA, dirB])
+        XCTAssertEqual(apps.count, 1)
+        XCTAssertEqual(apps.first?.url.deletingLastPathComponent().lastPathComponent, "DirA")
+    }
+}

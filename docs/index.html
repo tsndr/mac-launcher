@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mac Launcher: Fast Native Liquid Glass App Launcher for macOS</title>
+  <meta name="description" content="A lightweight, native macOS 26 Tahoe application launcher built with Swift 6, AppKit, SwiftUI, and Liquid Glass. Fuzzy and acronym search, adaptive frecency ranking, zero dependencies, and zero telemetry.">
+  <meta property="og:title" content="Mac Launcher for macOS">
+  <meta property="og:description" content="Launch any Mac app in two keystrokes. Native Liquid Glass UI, fuzzy search, adaptive frecency, zero dependencies.">
+  <meta property="og:image" content="assets/screenshot-hero-dark.png">
+  <meta property="og:type" content="website">
+  <link rel="icon" type="image/png" href="assets/favicon.png">
+  <link rel="apple-touch-icon" href="assets/app-icon.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+  </div>
+
+  <header class="navbar">
+    <div class="container nav-inner">
+      <a class="brand" href="#top" aria-label="Mac Launcher Home">
+        <img src="assets/app-icon.png" alt="Mac Launcher icon" width="30" height="30" class="brand-icon">
+        <span class="brand-name">Mac Launcher</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="#features">Features</a>
+        <a href="#demo">Try It</a>
+        <a href="#settings">Settings</a>
+        <a href="#shortcuts">Shortcuts</a>
+        <a href="#install">Install</a>
+      </nav>
+
+      <div class="nav-actions">
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Toggle light or dark theme" title="Toggle theme">
+          <svg class="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <svg class="icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+          </svg>
+        </button>
+        <a class="btn btn-sm btn-glass" href="https://github.com/tsndr/mac-launcher" target="_blank" rel="noopener noreferrer">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.29 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.06 11.06 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.8 1.19 1.83 1.19 3.09 0 4.41-2.69 5.38-5.26 5.67.41.36.78 1.06.78 2.13 0 1.54-.01 2.78-.01 3.16 0 .31.21.67.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/>
+          </svg>
+          <span>GitHub</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero Section -->
+    <section class="hero">
+      <div class="container hero-inner">
+        <div class="hero-badge">
+          <span class="dot" aria-hidden="true"></span>
+          <span>macOS 26 Tahoe</span>
+          <span class="sep" aria-hidden="true">&middot;</span>
+          <span>Swift 6</span>
+          <span class="sep" aria-hidden="true">&middot;</span>
+          <span>Universal Binary</span>
+        </div>
+
+        <h1 class="hero-title">Launch any Mac app<br><span class="gradient-text">in two keystrokes.</span></h1>
+
+        <p class="hero-subtitle">
+          A focused, native macOS application launcher crafted with AppKit, SwiftUI, and Liquid Glass.
+          Instant fuzzy and acronym search, adaptive frecency ranking, zero third-party dependencies, and zero telemetry.
+        </p>
+
+        <div class="hero-cta">
+          <a class="btn btn-primary" href="#install">
+            <span>Build &amp; Install</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M5 12h14M13 5l7 7-7 7"/>
+            </svg>
+          </a>
+          <a class="btn btn-glass" href="#demo">Try Live Demo</a>
+          <a class="btn btn-ghost" href="https://github.com/tsndr/mac-launcher/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+        </div>
+
+        <!-- Hero Screenshot Showcase with Dark/Light Switcher -->
+        <div class="showcase-wrap">
+          <div class="showcase-controls" role="tablist" aria-label="Screenshot appearance">
+            <button class="seg-btn active" type="button" role="tab" aria-selected="true" data-shot="dark">
+              Dark Liquid Glass
+            </button>
+            <button class="seg-btn" type="button" role="tab" aria-selected="false" data-shot="light">
+              Light Liquid Glass
+            </button>
+          </div>
+
+          <div class="screen-frame">
+            <img
+              id="hero-shot-dark"
+              src="assets/screenshot-hero-dark.png"
+              alt="Mac Launcher floating Liquid Glass panel in dark mode showing Terminal, TextEdit, Sublime Text, Notes, System Settings, and System Information"
+              class="screen-img active"
+              width="1920"
+              height="1180"
+            >
+            <img
+              id="hero-shot-light"
+              src="assets/screenshot-hero-light.png"
+              alt="Mac Launcher floating Liquid Glass panel in light mode showing Screenshot, Script Editor, Screen Sharing, Stocks, Stickies, and Shortcuts"
+              class="screen-img"
+              width="1920"
+              height="1180"
+              loading="lazy"
+            >
+          </div>
+          <p class="showcase-caption" id="showcase-caption">
+            Real Liquid Glass panel (<kbd>&#8997;Space</kbd>) with multi-tier scoring, matched-character highlighting, and instant keyboard hints.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Specs Strip -->
+    <section class="metrics" aria-label="Key highlights">
+      <div class="container metrics-grid">
+        <div class="metric-card">
+          <div class="metric-value">0</div>
+          <div class="metric-label">Third-party dependencies</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-value">5 Tiers</div>
+          <div class="metric-label">Exact to fuzzy ranking</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-value">14-Day</div>
+          <div class="metric-label">Adaptive frecency half-life</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-value">100% Local</div>
+          <div class="metric-label">No network or telemetry</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Editorial Feature Showcase with Bespoke Illustrations -->
+    <section id="features" class="section">
+      <div class="container">
+        <div class="section-header">
+          <span class="eyebrow">Engineered for Speed</span>
+          <h2>Everything a launcher needs.<br>Nothing that gets in the way.</h2>
+          <p>Mac Launcher stays invisible until you summon it with a global shortcut, ranks the app you meant first, and vanishes the instant you press Return.</p>
+        </div>
+
+        <div class="feature-rows">
+          <!-- Feature 1: Search Engine -->
+          <article class="feature-row">
+            <div class="feature-media">
+              <img src="assets/illustration-search.svg" alt="Illustration of multi-tier fuzzy and acronym app search refracting keystrokes into ranked app matches" width="640" height="420" loading="lazy">
+            </div>
+            <div class="feature-copy">
+              <span class="tag">Search Engine</span>
+              <h3>Multi-tier fuzzy &amp; acronym matching</h3>
+              <p>
+                Type full names, prefixes, acronyms, or loose character subsequences. The tokenizer splits camelCase words, folds accents and case, and searches both localized display names and bundle metadata.
+              </p>
+              <ul class="check-list">
+                <li><strong>5 ranked match tiers:</strong> Exact, Prefix, Acronym &amp; Word-Start, Substring, and Fuzzy Subsequence.</li>
+                <li><strong>Acronym shortcuts:</strong> Type <code>vsc</code> for Visual Studio Code or <code>am</code> for Activity Monitor.</li>
+                <li><strong>Visual match highlights:</strong> Matched characters render in semibold directly inside each row.</li>
+                <li><strong>Duplicate disambiguation:</strong> Automatically adds parent folder subtitles when two apps share a name.</li>
+              </ul>
+            </div>
+          </article>
+
+          <!-- Feature 2: Frecency -->
+          <article class="feature-row reverse">
+            <div class="feature-media">
+              <img src="assets/illustration-frecency.svg" alt="Illustration of adaptive 14-day half-life frecency ranking and query affinity pills" width="640" height="420" loading="lazy">
+            </div>
+            <div class="feature-copy">
+              <span class="tag">Adaptive Ranking</span>
+              <h3>Learns your habits with 14-day frecency</h3>
+              <p>
+                Every launch quietly tunes future results using exponential time decay and query-prefix affinity, so your favorite apps float to the top without getting stuck there forever.
+              </p>
+              <ul class="check-list">
+                <li><strong>Exponential half-life:</strong> Launch scores decay smoothly over 14 days so recent workflows win.</li>
+                <li><strong>Query &amp; prefix affinity:</strong> Learns exact queries and prefixes (up to 4 characters) per app.</li>
+                <li><strong>Atomic local persistence:</strong> Saved asynchronously to Application Support; never blocks launching.</li>
+                <li><strong>One-click reset:</strong> Wipe your local usage history any time from the menu bar popover.</li>
+              </ul>
+            </div>
+          </article>
+
+          <!-- Feature 3: Native Architecture -->
+          <article class="feature-row">
+            <div class="feature-media">
+              <img src="assets/illustration-native.svg" alt="Illustration of layered native Swift 6 architecture with Liquid Glass UI, FSEvents live indexing, and local-first privacy shield" width="640" height="420" loading="lazy">
+            </div>
+            <div class="feature-copy">
+              <span class="tag">Native macOS Architecture</span>
+              <h3>Built with Swift 6, Liquid Glass &amp; FSEvents</h3>
+              <p>
+                Zero Electron, zero web views, and zero external packages. Mac Launcher links only Apple system frameworks: AppKit, SwiftUI, Carbon, CoreServices, and ServiceManagement.
+              </p>
+              <ul class="check-list">
+                <li><strong>True Liquid Glass panel:</strong> Borderless, non-activating <code>NSPanel</code> backed by <code>NSGlassEffectView</code> that floats over full-screen apps and Spaces.</li>
+                <li><strong>Live FSEvents indexing:</strong> Watches all application directories with 150ms debouncing and indexes bundled Xcode utilities like Simulator and Instruments.</li>
+                <li><strong>Prewarmed Retina IconCache:</strong> Background-rendered <code>@2x</code> icons keep scrolling silky smooth.</li>
+                <li><strong>Strict privacy:</strong> Zero network requests, zero analytics, and zero background bloat.</li>
+              </ul>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive Live Playground -->
+    <section id="demo" class="section section-tinted">
+      <div class="container">
+        <div class="section-header">
+          <span class="eyebrow">Interactive Preview</span>
+          <h2>Try the search engine right here</h2>
+          <p>Type any query below to test prefix, acronym, substring, and fuzzy matching. Press <kbd>&#8617;</kbd> to simulate launching an app and watch frecency boost its rank.</p>
+        </div>
+
+        <div class="demo-stage">
+          <div class="demo-chips" role="group" aria-label="Sample search queries">
+            <span class="chips-label">Try typing:</span>
+            <button type="button" class="chip" data-query="te">te</button>
+            <button type="button" class="chip" data-query="sc">sc</button>
+            <button type="button" class="chip" data-query="am">am</button>
+            <button type="button" class="chip" data-query="vsc">vsc</button>
+            <button type="button" class="chip" data-query="cal">cal</button>
+            <button type="button" class="chip" data-query="sys">sys</button>
+          </div>
+
+          <div class="launcher-mock" id="launcher-mock" role="combobox" aria-expanded="true" aria-haspopup="listbox">
+            <div class="lm-searchbar">
+              <svg class="lm-mag" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="7"></circle>
+                <path d="m20 20-3.8-3.8"></path>
+              </svg>
+              <input
+                id="demo-input"
+                type="text"
+                value="te"
+                placeholder="Search applications..."
+                autocomplete="off"
+                spellcheck="false"
+                aria-label="Search simulated macOS applications"
+                aria-controls="demo-results"
+              >
+              <button id="demo-clear" class="lm-clear" type="button" aria-label="Clear search">&times;</button>
+            </div>
+
+            <div class="lm-divider" id="demo-divider-top"></div>
+
+            <ul class="lm-results" id="demo-results" role="listbox" aria-label="Matching applications"></ul>
+
+            <div class="lm-empty" id="demo-empty" hidden>No matching applications</div>
+
+            <div class="lm-divider" id="demo-divider-bottom"></div>
+
+            <div class="lm-footer" id="demo-footer">
+              <div class="lm-hints">
+                <span><kbd>&#8617;</kbd> Open</span>
+                <span><kbd>&#8984;&#8617;</kbd> Reveal in Finder</span>
+              </div>
+              <span><kbd>&#9099;</kbd> Close</span>
+            </div>
+          </div>
+
+          <div class="demo-toast" id="demo-toast" role="status" aria-live="polite"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Settings & Menu Bar Section -->
+    <section id="settings" class="section">
+      <div class="container">
+        <div class="settings-grid">
+          <div class="settings-copy">
+            <span class="eyebrow">Menu Bar Popover</span>
+            <h2>Clean controls, zero preference clutter</h2>
+            <p>
+              Mac Launcher runs as a lightweight accessory app (<code>LSUIElement</code>) with no Dock icon. Click the magnifying glass in your menu bar to configure everything in one compact native popover.
+            </p>
+
+            <div class="settings-list">
+              <div class="settings-item">
+                <div class="si-title">Custom Global Shortcut</div>
+                <p>Record any Command, Option, or Control combination (or any Function key) via Carbon global hotkeys, with instant conflict checks and one-click reset to <kbd>&#8997;Space</kbd>.</p>
+              </div>
+              <div class="settings-item">
+                <div class="si-title">Launch at Login</div>
+                <p>Managed cleanly through macOS <code>SMAppService.mainApp</code> without legacy login helper binaries.</p>
+              </div>
+              <div class="settings-item">
+                <div class="si-title">Optional Stealth Mode</div>
+                <p>Hide the menu bar icon completely for a cleaner top bar. Reopen Mac Launcher from Applications or Finder whenever you want it back.</p>
+              </div>
+              <div class="settings-item">
+                <div class="si-title">Instant Reindex &amp; History Reset</div>
+                <p>View the live count of indexed apps, trigger a manual refresh, or clear your local frecency history with two-step confirmation.</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="settings-visual">
+            <div class="screen-frame screen-frame-compact">
+              <img
+                src="assets/screenshot-settings.png"
+                alt="Mac Launcher menu bar settings popover showing shortcut recorder, Launch at Login, Hide Menu Bar Icon, Indexed Apps count, and Reset History"
+                width="1360"
+                height="840"
+                loading="lazy"
+              >
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Keyboard Shortcuts & Indexed Locations -->
+    <section id="shortcuts" class="section section-tinted">
+      <div class="container">
+        <div class="two-col-cards">
+          <div class="glass-card">
+            <span class="eyebrow">Keyboard First</span>
+            <h3>Shortcuts</h3>
+            <p class="card-sub">Every action is reachable without lifting your hands from the keyboard.</p>
+            <div class="shortcut-table">
+              <div class="sc-row">
+                <span class="sc-keys"><kbd>&#8997;Space</kbd></span>
+                <span class="sc-desc">Toggle Mac Launcher (customizable)</span>
+              </div>
+              <div class="sc-row">
+                <span class="sc-keys"><kbd>&#8593;</kbd> <kbd>&#8595;</kbd></span>
+                <span class="sc-desc">Move selection up or down (wraps around)</span>
+              </div>
+              <div class="sc-row">
+                <span class="sc-keys"><kbd>&#8617;</kbd></span>
+                <span class="sc-desc">Launch selected application</span>
+              </div>
+              <div class="sc-row">
+                <span class="sc-keys"><kbd>&#8984;&#8617;</kbd></span>
+                <span class="sc-desc">Reveal selected application in Finder</span>
+              </div>
+              <div class="sc-row">
+                <span class="sc-keys"><kbd>&#8984;</kbd> + Click</span>
+                <span class="sc-desc">Reveal clicked application in Finder</span>
+              </div>
+              <div class="sc-row">
+                <span class="sc-keys"><kbd>&#9099;</kbd></span>
+                <span class="sc-desc">Dismiss launcher</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="glass-card">
+            <span class="eyebrow">Live App Discovery</span>
+            <h3>Indexed Locations</h3>
+            <p class="card-sub">Automatically scanned up to 2 folders deep, deduplicated across symlinks and Cryptex mounts, and watched live via FSEvents.</p>
+            <ul class="path-list">
+              <li><code>/Applications</code></li>
+              <li><code>/System/Applications</code></li>
+              <li><code>/System/Volumes/Preboot/Cryptexes/App/System/Applications</code></li>
+              <li><code>/System/Library/CoreServices/Applications</code></li>
+              <li><code>~/Applications</code></li>
+              <li><code>Xcode.app/Contents/{Applications,Developer/Applications}</code></li>
+            </ul>
+            <p class="path-note">Pure background daemons (<code>LSBackgroundOnly</code>) are filtered out automatically.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Build & Install Section -->
+    <section id="install" class="section">
+      <div class="container">
+        <div class="section-header">
+          <span class="eyebrow">Get Started</span>
+          <h2>Build and install in seconds</h2>
+          <p>Requires macOS 26.0 or later, Xcode, and XcodeGen. Builds a universal binary for both Apple Silicon (<code>arm64</code>) and Intel (<code>x86_64</code>).</p>
+        </div>
+
+        <div class="install-grid">
+          <div class="code-card">
+            <div class="code-header">
+              <span class="code-title">1. Install XcodeGen &amp; Clone</span>
+              <button class="copy-btn" type="button" data-copy="brew install xcodegen&#10;git clone https://github.com/tsndr/mac-launcher.git&#10;cd mac-launcher">Copy</button>
+            </div>
+            <pre><code><span class="c-muted">$</span> brew install xcodegen
+<span class="c-muted">$</span> git clone https://github.com/tsndr/mac-launcher.git
+<span class="c-muted">$</span> cd mac-launcher</code></pre>
+          </div>
+
+          <div class="code-card">
+            <div class="code-header">
+              <span class="code-title">2. Build Release &amp; Install to /Applications</span>
+              <button class="copy-btn" type="button" data-copy="make install">Copy</button>
+            </div>
+            <pre><code><span class="c-muted">$</span> make install
+<span class="c-comment"># Builds universal arm64 + x86_64 Release, verifies codesign,</span>
+<span class="c-comment"># installs to /Applications/MacLauncher.app, and registers with Launch Services.</span></code></pre>
+          </div>
+
+          <div class="code-card code-card-wide">
+            <div class="code-header">
+              <span class="code-title">Development &amp; Testing Commands</span>
+              <button class="copy-btn" type="button" data-copy="make test">Copy</button>
+            </div>
+            <div class="cmd-grid">
+              <div><code>make run</code><span>Build Debug and launch MacLauncher.app</span></div>
+              <div><code>make test</code><span>Run the full unit test suite (Search, Frecency, Scanner, HotKey, ViewModel)</span></div>
+              <div><code>make release</code><span>Build universal Release binary without installing</span></div>
+              <div><code>make uninstall</code><span>Remove <code>/Applications/MacLauncher.app</code></span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <img src="assets/app-icon.png" alt="" width="24" height="24" class="brand-icon" aria-hidden="true">
+        <span>Mac Launcher</span>
+        <span class="footer-meta">Native Swift 6 app launcher for macOS 26</span>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/tsndr/mac-launcher" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://github.com/tsndr/mac-launcher/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+        <a href="https://github.com/tsndr/mac-launcher/issues" target="_blank" rel="noopener noreferrer">Issues</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="app.js" defer></script>
+</body>
+</html>

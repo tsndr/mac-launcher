@@ -141,4 +141,35 @@ final class AppScannerTests: XCTestCase {
         XCTAssertNotNil(signature[xcodeDevAppsDir.path])
         XCTAssertNil(signature[otherEmbeddedDir.path])
     }
+
+    func testScansStandaloneAdditionalAppsWithoutIndexingSiblingAgents() throws {
+        let appsDir = tempDir.appendingPathComponent("Apps", isDirectory: true)
+        let coreServicesDir = tempDir.appendingPathComponent("CoreServices", isDirectory: true)
+        try FileManager.default.createDirectory(at: appsDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: coreServicesDir, withIntermediateDirectories: true)
+
+        try createFakeApp(named: "Safari", in: appsDir, bundleId: "com.apple.Safari")
+        let finderURL = try createFakeApp(named: "Finder", in: coreServicesDir, bundleId: "com.apple.finder")
+        try createFakeApp(named: "ControlCenter", in: coreServicesDir, bundleId: "com.apple.controlcenter")
+
+        let missingURL = coreServicesDir.appendingPathComponent("Missing.app", isDirectory: true)
+        let scanned = scanner.scan(
+            directories: [appsDir],
+            additionalApps: [finderURL, finderURL, missingURL, coreServicesDir]
+        )
+        let bundleIDs = Set(scanned.compactMap(\.bundleIdentifier))
+
+        XCTAssertEqual(bundleIDs, ["com.apple.Safari", "com.apple.finder"])
+        XCTAssertEqual(scanned.count, 2)
+
+        let signature = scanner.directoryModificationSignature(
+            for: [appsDir],
+            additionalApps: [finderURL, missingURL]
+        )
+        XCTAssertNotNil(signature[finderURL.path])
+        XCTAssertNil(signature[missingURL.path])
+        XCTAssertTrue(
+            AppScanner.defaultAdditionalApps.contains { $0.path == "/System/Library/CoreServices/Finder.app" }
+        )
+    }
 }

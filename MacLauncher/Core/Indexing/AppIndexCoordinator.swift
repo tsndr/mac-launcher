@@ -8,6 +8,7 @@ final class AppIndexCoordinator {
     private(set) var isIndexing: Bool = false
 
     @ObservationIgnored private let directories: [URL]
+    @ObservationIgnored private let additionalApps: [URL]
     @ObservationIgnored private let scanner: AppScanner
     @ObservationIgnored private var watcher: DirectoryWatcher?
     @ObservationIgnored private var lastSignature: [String: Date] = [:]
@@ -16,9 +17,11 @@ final class AppIndexCoordinator {
 
     init(
         directories: [URL] = AppScanner.defaultDirectories(),
+        additionalApps: [URL] = AppScanner.defaultAdditionalApps,
         scanner: AppScanner = AppScanner()
     ) {
         self.directories = directories
+        self.additionalApps = additionalApps
         self.scanner = scanner
     }
 
@@ -43,7 +46,10 @@ final class AppIndexCoordinator {
 
     func refreshIfNeeded() {
         watcher?.restartIfDirectoriesChanged()
-        let currentSignature = scanner.directoryModificationSignature(for: directories)
+        let currentSignature = scanner.directoryModificationSignature(
+            for: directories,
+            additionalApps: additionalApps
+        )
         if currentSignature != lastSignature || apps.isEmpty {
             forceReindex()
         }
@@ -54,10 +60,14 @@ final class AppIndexCoordinator {
         isIndexing = true
         let scanner = self.scanner
         let directories = self.directories
+        let additionalApps = self.additionalApps
 
         activeScanTask = Task.detached(priority: .userInitiated) {
-            let signature = scanner.directoryModificationSignature(for: directories)
-            let scanned = scanner.scan(directories: directories)
+            let signature = scanner.directoryModificationSignature(
+                for: directories,
+                additionalApps: additionalApps
+            )
+            let scanned = scanner.scan(directories: directories, additionalApps: additionalApps)
             guard !Task.isCancelled else { return }
 
             await MainActor.run { [weak self] in

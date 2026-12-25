@@ -7,6 +7,10 @@ struct AppScanner: Sendable {
         "Contents/Developer/Applications"
     ]
 
+    static let defaultAdditionalApps: [URL] = [
+        URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app", isDirectory: true)
+    ]
+
     static func defaultDirectories(homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser) -> [URL] {
         [
             URL(fileURLWithPath: "/Applications", isDirectory: true),
@@ -23,7 +27,7 @@ struct AppScanner: Sendable {
         self.maxDepth = maxDepth
     }
 
-    func scan(directories: [URL]) -> [AppEntry] {
+    func scan(directories: [URL], additionalApps: [URL] = []) -> [AppEntry] {
         var visitedDirs: Set<String> = []
         var seenCanonicalApps: Set<String> = []
         var seenBundleDisplayPairs: Set<String> = []
@@ -40,13 +44,35 @@ struct AppScanner: Sendable {
             )
         }
 
+        for appURL in additionalApps where appURL.pathExtension.lowercased() == "app" {
+            if let entry = buildAppEntry(
+                at: appURL,
+                seenCanonicalApps: &seenCanonicalApps,
+                seenBundleDisplayPairs: &seenBundleDisplayPairs
+            ) {
+                entries.append(entry)
+                if isXcodeBundleIdentifier(entry.bundleIdentifier) {
+                    for utilityDir in xcodeUtilityDirectories(for: appURL) {
+                        scanDirectory(
+                            utilityDir,
+                            depth: maxDepth,
+                            visitedDirs: &visitedDirs,
+                            seenCanonicalApps: &seenCanonicalApps,
+                            seenBundleDisplayPairs: &seenBundleDisplayPairs,
+                            into: &entries
+                        )
+                    }
+                }
+            }
+        }
+
         entries.sort {
             $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending
         }
         return entries
     }
 
-    func directoryModificationSignature(for directories: [URL]) -> [String: Date] {
+    func directoryModificationSignature(for directories: [URL], additionalApps: [URL] = []) -> [String: Date] {
         let fm = FileManager.default
         var signature: [String: Date] = [:]
 
@@ -81,6 +107,24 @@ struct AppScanner: Sendable {
                 let values = try? child.resourceValues(forKeys: [.isDirectoryKey, .contentModificationDateKey])
                 if values?.isDirectory == true, let date = values?.contentModificationDate {
                     signature[child.path] = date
+                }
+            }
+        }
+
+        for appURL in additionalApps where appURL.pathExtension.lowercased() == "app" {
+            let resolvedURL = appURL.resolvingSymlinksInPath()
+            var isDir: ObjCBool = false
+            guard fm.fileExists(atPath: resolvedURL.path, isDirectory: &isDir), isDir.boolValue else {
+                continue
+            }
+            if let date = modificationDate(for: resolvedURL) {
+                signature[appURL.path] = date
+            }
+            if isXcodeBundle(at: appURL) {
+                for utilityDir in xcodeUtilityDirectories(for: appURL) {
+                    if let date = modificationDate(for: utilityDir) {
+                        signature[utilityDir.path] = date
+                    }
                 }
             }
         }

@@ -95,7 +95,7 @@ final class LauncherViewModelTests: XCTestCase {
         let delegate = AppDelegate(
             settingsStore: settings,
             frecencyStore: FrecencyStore(fileURL: nil),
-            indexCoordinator: AppIndexCoordinator(directories: [])
+            indexCoordinator: AppIndexCoordinator(directories: [], additionalApps: [])
         )
 
         delegate.handleApplicationReopen()

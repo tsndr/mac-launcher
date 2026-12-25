@@ -1,6 +1,12 @@
 import Foundation
 
 struct AppScanner: Sendable {
+    private static let xcodeBundleIdentifierPrefix = "com.apple.dt.Xcode"
+    private static let xcodeUtilityRelativePaths = [
+        "Contents/Applications",
+        "Contents/Developer/Applications"
+    ]
+
     static func defaultDirectories(homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser) -> [URL] {
         [
             URL(fileURLWithPath: "/Applications", isDirectory: true),
@@ -61,7 +67,17 @@ struct AppScanner: Sendable {
                 continue
             }
 
-            for child in children where child.pathExtension.lowercased() != "app" {
+            for child in children {
+                if child.pathExtension.lowercased() == "app" {
+                    if isXcodeBundle(at: child) {
+                        for utilityDir in xcodeUtilityDirectories(for: child) {
+                            if let date = modificationDate(for: utilityDir) {
+                                signature[utilityDir.path] = date
+                            }
+                        }
+                    }
+                    continue
+                }
                 let values = try? child.resourceValues(forKeys: [.isDirectoryKey, .contentModificationDateKey])
                 if values?.isDirectory == true, let date = values?.contentModificationDate {
                     signature[child.path] = date
@@ -97,7 +113,11 @@ struct AppScanner: Sendable {
             return
         }
 
-        for child in children {
+        let sortedChildren = children.sorted {
+            $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending
+        }
+
+        for child in sortedChildren {
             if child.pathExtension.lowercased() == "app" {
                 if let entry = buildAppEntry(
                     at: child,
@@ -105,6 +125,18 @@ struct AppScanner: Sendable {
                     seenBundleDisplayPairs: &seenBundleDisplayPairs
                 ) {
                     entries.append(entry)
+                    if isXcodeBundleIdentifier(entry.bundleIdentifier) {
+                        for utilityDir in xcodeUtilityDirectories(for: child) {
+                            scanDirectory(
+                                utilityDir,
+                                depth: maxDepth,
+                                visitedDirs: &visitedDirs,
+                                seenCanonicalApps: &seenCanonicalApps,
+                                seenBundleDisplayPairs: &seenBundleDisplayPairs,
+                                into: &entries
+                            )
+                        }
+                    }
                 }
                 continue
             }
@@ -196,5 +228,30 @@ struct AppScanner: Sendable {
 
     private func modificationDate(for url: URL) -> Date? {
         try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+    }
+
+    private func isXcodeBundleIdentifier(_ bundleIdentifier: String?) -> Bool {
+        guard let bundleIdentifier else { return false }
+        return bundleIdentifier.hasPrefix(Self.xcodeBundleIdentifierPrefix)
+    }
+
+    private func isXcodeBundle(at appURL: URL) -> Bool {
+        let resolvedURL = appURL.resolvingSymlinksInPath()
+        let plistURL = resolvedURL.appendingPathComponent("Contents/Info.plist")
+        let plist = NSDictionary(contentsOf: plistURL) as? [String: Any]
+        return isXcodeBundleIdentifier(plist?["CFBundleIdentifier"] as? String)
+    }
+
+    private func xcodeUtilityDirectories(for appURL: URL) -> [URL] {
+        let fm = FileManager.default
+        let resolvedURL = appURL.resolvingSymlinksInPath()
+        return Self.xcodeUtilityRelativePaths.compactMap { relativePath in
+            let dir = resolvedURL.appendingPathComponent(relativePath, isDirectory: true)
+            var isDir: ObjCBool = false
+            guard fm.fileExists(atPath: dir.path, isDirectory: &isDir), isDir.boolValue else {
+                return nil
+            }
+            return dir
+        }
     }
 }

@@ -62,6 +62,8 @@ install: release ## Build Release and install to /Applications
 	rm -rf "$(INSTALLED_APP)"
 	ditto "$(RELEASE_APP)" "$(INSTALLED_APP)"
 	codesign --verify --deep --strict "$(INSTALLED_APP)"
+	touch "$(INSTALLED_APP)"
+	/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f -R "$(INSTALLED_APP)"
 	@echo "Installed $(INSTALLED_APP)"
 
 uninstall: ## Remove MacLauncher.app from /Applications

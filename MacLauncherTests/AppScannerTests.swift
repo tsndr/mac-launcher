@@ -99,4 +99,46 @@ final class AppScannerTests: XCTestCase {
         XCTAssertEqual(apps.count, 1)
         XCTAssertEqual(apps.first?.url.deletingLastPathComponent().lastPathComponent, "DirA")
     }
+
+    func testDiscoversXcodeUtilitiesAndIgnoresOtherEmbeddedApps() throws {
+        let xcodeURL = try createFakeApp(named: "Xcode", in: tempDir, bundleId: "com.apple.dt.Xcode")
+        let xcodeAppsDir = xcodeURL.appendingPathComponent("Contents/Applications", isDirectory: true)
+        let xcodeDevAppsDir = xcodeURL.appendingPathComponent("Contents/Developer/Applications", isDirectory: true)
+        try FileManager.default.createDirectory(at: xcodeAppsDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: xcodeDevAppsDir, withIntermediateDirectories: true)
+
+        try createFakeApp(named: "Instruments", in: xcodeAppsDir, bundleId: "com.apple.dt.Instruments")
+        try createFakeApp(named: "FileMerge", in: xcodeAppsDir, bundleId: "com.apple.FileMerge")
+        try createFakeApp(named: "Simulator", in: xcodeDevAppsDir, bundleId: "com.apple.iphonesimulator")
+        try createFakeApp(
+            named: "BackgroundHelper",
+            in: xcodeAppsDir,
+            bundleId: "com.apple.dt.bghelper",
+            backgroundOnly: true
+        )
+
+        let otherAppURL = try createFakeApp(named: "OtherApp", in: tempDir, bundleId: "com.example.other")
+        let otherEmbeddedDir = otherAppURL.appendingPathComponent("Contents/Applications", isDirectory: true)
+        try FileManager.default.createDirectory(at: otherEmbeddedDir, withIntermediateDirectories: true)
+        try createFakeApp(named: "EmbeddedHelper", in: otherEmbeddedDir, bundleId: "com.example.other.helper")
+
+        let apps = scanner.scan(directories: [tempDir])
+        let bundleIDs = Set(apps.compactMap(\.bundleIdentifier))
+
+        XCTAssertEqual(
+            bundleIDs,
+            [
+                "com.apple.dt.Xcode",
+                "com.apple.dt.Instruments",
+                "com.apple.FileMerge",
+                "com.apple.iphonesimulator",
+                "com.example.other"
+            ]
+        )
+
+        let signature = scanner.directoryModificationSignature(for: [tempDir])
+        XCTAssertNotNil(signature[xcodeAppsDir.path])
+        XCTAssertNotNil(signature[xcodeDevAppsDir.path])
+        XCTAssertNil(signature[otherEmbeddedDir.path])
+    }
 }

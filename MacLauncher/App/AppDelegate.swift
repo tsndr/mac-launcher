@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private let settingsStore: SettingsStore
     private let frecencyStore: FrecencyStore
     private let indexCoordinator: AppIndexCoordinator
@@ -13,7 +13,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var launcherViewModel: LauncherViewModel?
     private var launcherPanel: LauncherPanel?
     private var statusItem: NSStatusItem?
-    private var settingsWindow: NSWindow?
+    private var menuBarPopover: NSPopover?
+    private var isRecordingHotKey = false
 
     private var isRunningTests: Bool {
         ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
@@ -46,6 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        closeMenuBarDropdown()
         hotKeyManager.unregister()
         indexCoordinator.stop()
         frecencyStore.flush()
@@ -62,7 +64,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             updateMenuBarVisibility()
         }
         if !isRunningTests {
-            showSettingsWindow()
+            showMenuBarDropdown()
+        }
+    }
+
+    func popoverDidClose(_ notification: Notification) {
+        menuBarPopover = nil
+        if isRecordingHotKey {
+            isRecordingHotKey = false
+            _ = hotKeyManager.register(settingsStore.hotKey)
         }
     }
 
@@ -113,18 +123,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func toggleLauncher() {
-        guard let panel = launcherPanel, let viewModel = launcherViewModel else { return }
+        guard let panel = launcherPanel else { return }
         if panel.isVisible {
             panel.hidePanel()
         } else {
-            viewModel.prepareForShow()
-            panel.updateHeight(viewModel.preferredPanelHeight)
-            panel.showCenteredOnActiveScreen()
+            showLauncher()
         }
+    }
+
+    private func showLauncher() {
+        guard let panel = launcherPanel, let viewModel = launcherViewModel else { return }
+        closeMenuBarDropdown()
+        viewModel.prepareForShow()
+        panel.updateHeight(viewModel.preferredPanelHeight)
+        panel.showCenteredOnActiveScreen()
     }
 
     private func updateMenuBarVisibility() {
         if settingsStore.isMenuBarIconHidden {
+            closeMenuBarDropdown()
             if let item = statusItem {
                 NSStatusBar.system.removeStatusItem(item)
                 statusItem = nil
@@ -139,33 +156,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             image?.isTemplate = true
             button.image = image
             button.toolTip = "Mac Launcher"
+            button.target = self
+            button.action = #selector(toggleMenuBarDropdown(_:))
+            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
-
-        let menu = NSMenu()
-        let openItem = NSMenuItem(title: "Open Mac Launcher", action: #selector(menuOpenLauncher), keyEquivalent: "")
-        openItem.target = self
-        menu.addItem(openItem)
-
-        menu.addItem(.separator())
-
-        let settingsItem = NSMenuItem(title: "Settings...", action: #selector(menuOpenSettings), keyEquivalent: ",")
-        settingsItem.target = self
-        menu.addItem(settingsItem)
-
-        menu.addItem(.separator())
-
-        let quitItem = NSMenuItem(title: "Quit Mac Launcher", action: #selector(menuQuit), keyEquivalent: "q")
-        quitItem.target = self
-        menu.addItem(quitItem)
-
-        item.menu = menu
         statusItem = item
     }
 
-    private func showSettingsWindow() {
-        if let existing = settingsWindow {
+    @objc private func toggleMenuBarDropdown(_ sender: Any?) {
+        if menuBarPopover?.isShown == true {
+            closeMenuBarDropdown()
+        } else {
+            showMenuBarDropdown()
+        }
+    }
+
+    private func showMenuBarDropdown() {
+        guard let button = statusItem?.button else { return }
+        if menuBarPopover?.isShown == true {
             NSApp.activate(ignoringOtherApps: true)
-            existing.makeKeyAndOrderFront(nil)
+            menuBarPopover?.contentViewController?.view.window?.makeKey()
             return
         }
 
@@ -173,6 +183,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             settingsStore: settingsStore,
             indexCoordinator: indexCoordinator,
             launchAtLoginManager: launchAtLoginManager,
+            onOpenLauncher: { [weak self] in
+                self?.showLauncher()
+            },
             onHotKeyChanged: { [weak self] combo in
                 guard let self else { return nil }
                 switch self.hotKeyManager.register(combo) {
@@ -185,6 +198,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             },
             onHotKeyRecordingChanged: { [weak self] isRecording in
                 guard let self else { return }
+                self.isRecordingHotKey = isRecording
                 if isRecording {
                     self.hotKeyManager.pause()
                 } else {
@@ -196,30 +210,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             },
             onResetUsageHistory: { [weak self] in
                 self?.frecencyStore.reset()
+            },
+            onQuit: {
+                NSApp.terminate(nil)
             }
         )
 
         let controller = NSHostingController(rootView: view)
-        let window = NSWindow(contentViewController: controller)
-        window.title = "Mac Launcher Settings"
-        window.styleMask = [.titled, .closable]
-        window.isReleasedWhenClosed = false
-        window.center()
+        controller.sizingOptions = .preferredContentSize
 
+        let popover = NSPopover()
+        popover.behavior = .transient
+        popover.animates = true
+        popover.delegate = self
+        popover.contentViewController = controller
+
+        menuBarPopover = popover
         NSApp.activate(ignoringOtherApps: true)
-        window.makeKeyAndOrderFront(nil)
-        settingsWindow = window
+        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        popover.contentViewController?.view.window?.makeKey()
     }
 
-    @objc private func menuOpenLauncher() {
-        toggleLauncher()
-    }
-
-    @objc private func menuOpenSettings() {
-        showSettingsWindow()
-    }
-
-    @objc private func menuQuit() {
-        NSApp.terminate(nil)
+    private func closeMenuBarDropdown() {
+        menuBarPopover?.performClose(nil)
     }
 }

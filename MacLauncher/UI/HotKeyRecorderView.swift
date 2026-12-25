@@ -22,13 +22,14 @@ struct HotKeyRecorderView: View {
                     }
                 } label: {
                     Text(isRecording ? "Type shortcut..." : combo.displayString)
-                        .font(.system(size: 13, weight: .medium, design: .rounded))
-                        .frame(minWidth: 112)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
+                        .font(.system(size: 12, weight: .medium, design: .rounded))
+                        .lineLimit(1)
+                        .frame(minWidth: 88)
                 }
                 .buttonStyle(.bordered)
+                .controlSize(.small)
                 .tint(isRecording ? .accentColor : nil)
+                .fixedSize()
 
                 if combo != .defaultCombo {
                     Button("Reset") {
@@ -37,10 +38,14 @@ struct HotKeyRecorderView: View {
                         onSelectCombo(.defaultCombo)
                     }
                     .buttonStyle(.borderless)
+                    .controlSize(.small)
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .fixedSize()
                 }
             }
+            .fixedSize()
 
             if let validationMessage {
                 Text(validationMessage)

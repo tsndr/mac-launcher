@@ -573,6 +573,34 @@ kbd {
   border: 1.5px solid var(--accent-bright);
 }
 
+.pillars-grid {
+  margin-top: 64px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
+}
+
+.pillar-card {
+  padding: 28px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(16px);
+}
+
+.pillar-card h3 {
+  margin: 0 0 10px;
+  font-size: 1.2rem;
+  letter-spacing: -0.02em;
+}
+
+.pillar-card p {
+  margin: 0;
+  font-size: 0.92rem;
+  color: var(--text-secondary);
+  line-height: 1.6;
+}
+
 /* Interactive Demo Stage */
 .demo-stage {
   max-width: 680px;
@@ -1065,6 +1093,7 @@ kbd {
 @media (max-width: 920px) {
   .metrics-grid { grid-template-columns: repeat(2, 1fr); }
   .feature-row,
+  .pillars-grid,
   .settings-grid,
   .two-col-cards,
   .install-grid {

@@ -155,10 +155,10 @@
         </div>
 
         <div class="feature-rows">
-          <!-- Feature 1: Search Engine -->
+          <!-- Feature 1: Acronym & Fuzzy Search (Real Screenshot) -->
           <article class="feature-row">
             <div class="feature-media">
-              <img src="assets/illustration-search.svg" alt="Illustration of multi-tier fuzzy and acronym app search refracting keystrokes into ranked app matches" width="640" height="420" loading="lazy">
+              <img src="assets/screenshot-acronym.png" alt="Mac Launcher showing acronym search for am matching Activity Monitor, Audio MIDI Setup, and Automator" width="1920" height="860" loading="lazy">
             </div>
             <div class="feature-copy">
               <span class="tag">Search Engine</span>
@@ -168,52 +168,50 @@
               </p>
               <ul class="check-list">
                 <li><strong>5 ranked match tiers:</strong> Exact, Prefix, Acronym &amp; Word-Start, Substring, and Fuzzy Subsequence.</li>
-                <li><strong>Acronym shortcuts:</strong> Type <code>vsc</code> for Visual Studio Code or <code>am</code> for Activity Monitor.</li>
+                <li><strong>Acronym shortcuts:</strong> Type <code>am</code> for Activity Monitor or <code>vsc</code> for Visual Studio Code.</li>
                 <li><strong>Visual match highlights:</strong> Matched characters render in semibold directly inside each row.</li>
                 <li><strong>Duplicate disambiguation:</strong> Automatically adds parent folder subtitles when two apps share a name.</li>
               </ul>
             </div>
           </article>
 
-          <!-- Feature 2: Frecency -->
+          <!-- Feature 2: Light & Dark Liquid Glass (Real Screenshot) -->
           <article class="feature-row reverse">
             <div class="feature-media">
-              <img src="assets/illustration-frecency.svg" alt="Illustration of adaptive 14-day half-life frecency ranking and query affinity pills" width="640" height="420" loading="lazy">
+              <img src="assets/screenshot-hero-light.png" alt="Mac Launcher in light mode showing Screenshot, Script Editor, Screen Sharing, Stocks, Stickies, and Shortcuts" width="1920" height="1180" loading="lazy">
             </div>
             <div class="feature-copy">
-              <span class="tag">Adaptive Ranking</span>
-              <h3>Learns your habits with 14-day frecency</h3>
+              <span class="tag">Native Liquid Glass</span>
+              <h3>Adapts seamlessly to macOS Light &amp; Dark</h3>
               <p>
-                Every launch quietly tunes future results using exponential time decay and query-prefix affinity, so your favorite apps float to the top without getting stuck there forever.
+                Built with a borderless, non-activating <code>NSPanel</code> backed by <code>NSGlassEffectView</code>. It centers automatically on the screen under your pointer and floats over full-screen apps and Spaces without stealing focus.
               </p>
               <ul class="check-list">
-                <li><strong>Exponential half-life:</strong> Launch scores decay smoothly over 14 days so recent workflows win.</li>
-                <li><strong>Query &amp; prefix affinity:</strong> Learns exact queries and prefixes (up to 4 characters) per app.</li>
-                <li><strong>Atomic local persistence:</strong> Saved asynchronously to Application Support; never blocks launching.</li>
-                <li><strong>One-click reset:</strong> Wipe your local usage history any time from the menu bar popover.</li>
+                <li><strong>Dynamic panel sizing:</strong> Starts as a compact 60pt search bar and grows smoothly to fit up to 8 visible rows.</li>
+                <li><strong>Prewarmed Retina IconCache:</strong> Background-rendered <code>@2x</code> icons keep scrolling instant.</li>
+                <li><strong>Full keyboard workflow:</strong> Navigate with <kbd>&#8593;</kbd>/<kbd>&#8595;</kbd>, launch with <kbd>&#8617;</kbd>, or reveal in Finder with <kbd>&#8984;&#8617;</kbd>.</li>
               </ul>
             </div>
           </article>
+        </div>
 
-          <!-- Feature 3: Native Architecture -->
-          <article class="feature-row">
-            <div class="feature-media">
-              <img src="assets/illustration-native.svg" alt="Illustration of layered native Swift 6 architecture with Liquid Glass UI, FSEvents live indexing, and local-first privacy shield" width="640" height="420" loading="lazy">
-            </div>
-            <div class="feature-copy">
-              <span class="tag">Native macOS Architecture</span>
-              <h3>Built with Swift 6, Liquid Glass &amp; FSEvents</h3>
-              <p>
-                Zero Electron, zero web views, and zero external packages. Mac Launcher links only Apple system frameworks: AppKit, SwiftUI, Carbon, CoreServices, and ServiceManagement.
-              </p>
-              <ul class="check-list">
-                <li><strong>True Liquid Glass panel:</strong> Borderless, non-activating <code>NSPanel</code> backed by <code>NSGlassEffectView</code> that floats over full-screen apps and Spaces.</li>
-                <li><strong>Live FSEvents indexing:</strong> Watches all application directories with 150ms debouncing and indexes bundled Xcode utilities like Simulator and Instruments.</li>
-                <li><strong>Prewarmed Retina IconCache:</strong> Background-rendered <code>@2x</code> icons keep scrolling silky smooth.</li>
-                <li><strong>Strict privacy:</strong> Zero network requests, zero analytics, and zero background bloat.</li>
-              </ul>
-            </div>
-          </article>
+        <!-- Clean Typographic Architecture & Frecency Grid (No Graphics) -->
+        <div class="pillars-grid">
+          <div class="pillar-card">
+            <span class="tag">Adaptive Ranking</span>
+            <h3>14-day half-life frecency</h3>
+            <p>Every launch updates both app usage weight and query-prefix affinity (up to 4 characters). Scores decay exponentially over 14 days so recent workflows stay on top, and expired records prune automatically.</p>
+          </div>
+          <div class="pillar-card">
+            <span class="tag">Live Indexing</span>
+            <h3>FSEvents directory watcher</h3>
+            <p>Watches all application directories with 150ms debouncing, deduplicates symlinks and Cryptex mounts, skips <code>LSBackgroundOnly</code> daemons, and discovers bundled Xcode utilities like Simulator and Instruments.</p>
+          </div>
+          <div class="pillar-card">
+            <span class="tag">Native &amp; Private</span>
+            <h3>Zero dependencies, zero telemetry</h3>
+            <p>Pure Swift 6 linking only Apple system frameworks (AppKit, SwiftUI, Carbon, CoreServices, ServiceManagement). Zero network requests; usage stays strictly in <code>~/Library/Application Support/MacLauncher/usage.json</code>.</p>
+          </div>
         </div>
       </div>
     </section>

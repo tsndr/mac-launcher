@@ -52,20 +52,9 @@
 
 ## How Search & Ranking Work
 
-<table>
-  <tr>
-    <td width="50%" align="center">
-      <img src="docs/assets/illustration-search.svg" alt="Multi-tier fuzzy and acronym search" width="100%">
-      <br>
-      <strong>5-Tier Match Scoring</strong>
-    </td>
-    <td width="50%" align="center">
-      <img src="docs/assets/illustration-frecency.svg" alt="Adaptive 14-day frecency ranking" width="100%">
-      <br>
-      <strong>14-Day Adaptive Frecency</strong>
-    </td>
-  </tr>
-</table>
+<p align="center">
+  <img src="docs/assets/screenshot-acronym.png" alt="Mac Launcher acronym search for am matching Activity Monitor, Audio MIDI Setup, and Automator" width="760">
+</p>
 
 1. **Match Tiers**: Candidates are scored across five ordered tiers (Exact -> Prefix -> Acronym / Word-Start Prefix -> Contiguous Substring -> Fuzzy Subsequence), searching both localized display names and bundle metadata (`CFBundleDisplayName`, `CFBundleName`, and bundle filename).
 2. **Frecency & Query Affinity**: Launching an app records both an overall usage score and affinity for the exact query plus prefixes up to 4 characters. Scores decay exponentially with a 14-day half-life and expired records prune automatically.
@@ -149,10 +138,6 @@ make install
 ---
 
 ## Architecture
-
-<p align="center">
-  <img src="docs/assets/illustration-native.svg" alt="Mac Launcher native Swift 6 architecture" width="540">
-</p>
 
 ```text
 MacLauncher/

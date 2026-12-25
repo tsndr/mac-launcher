@@ -246,4 +246,61 @@ final class LauncherViewModelTests: XCTestCase {
         XCTAssertTrue(panel.performKeyEquivalent(with: pasteEvent))
         XCTAssertEqual(field.stringValue, "12 + 34")
     }
+
+    func testCommandBackspaceTrashesSelectedAppAndPreservesSelection() throws {
+        let store = FrecencyStore(fileURL: nil)
+        let app1 = makeApp("SampleOne")
+        let app2 = makeApp("SampleTwo")
+        let app3 = makeApp("SampleThree")
+        var trashedApps: [AppEntry] = []
+
+        let vm = LauncherViewModel(
+            frecencyStore: store,
+            onLaunchApp: { _ in },
+            onRevealInFinder: { _ in },
+            canTrashApp: { $0.displayName != "SampleThree" },
+            onTrashApp: { app in
+                guard app.displayName != "SampleThree" else { return false }
+                trashedApps.append(app)
+                return true
+            }
+        )
+        vm.updateCatalog([app1, app2, app3])
+        vm.query = "sample"
+
+        XCTAssertEqual(vm.results.count, 3)
+        XCTAssertTrue(vm.canTrashSelectedApp)
+
+        let panel = LauncherPanel(viewModel: vm, iconCache: IconCache())
+        panel.onTrashApp = { [weak vm] in
+            vm?.trashSelectedApp() ?? false
+        }
+
+        let trashEvent = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown,
+            location: .zero,
+            modifierFlags: .command,
+            timestamp: 0,
+            windowNumber: panel.windowNumber,
+            context: nil,
+            characters: "\u{7f}",
+            charactersIgnoringModifiers: "\u{7f}",
+            isARepeat: false,
+            keyCode: UInt16(kVK_Delete)
+        ))
+
+        // Select second item and trash it with Cmd+Backspace
+        vm.select(index: 1)
+        let secondApp = try XCTUnwrap(vm.selectedResult?.app)
+        XCTAssertTrue(panel.performKeyEquivalent(with: trashEvent))
+        XCTAssertEqual(trashedApps, [secondApp])
+        XCTAssertEqual(vm.results.count, 2)
+        XCTAssertEqual(vm.selectedIndex, 1)
+
+        // When calculator result is selected, Cmd+Backspace is not consumed by app trashing
+        vm.query = "2 + 2"
+        XCTAssertTrue(vm.isCalculatorSelected)
+        XCTAssertFalse(vm.canTrashSelectedApp)
+        XCTAssertFalse(vm.trashSelectedApp())
+    }
 }

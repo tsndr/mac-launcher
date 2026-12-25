@@ -124,12 +124,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                 let pasteboard = NSPasteboard.general
                 pasteboard.clearContents()
                 pasteboard.setString(value, forType: .string)
+            },
+            canTrashApp: { app in
+                AppTrashManager.canTrashApp(at: app.url, bundleIdentifier: app.bundleIdentifier)
+            },
+            onTrashApp: { [weak self] app in
+                do {
+                    try AppTrashManager.trashApp(at: app.url, bundleIdentifier: app.bundleIdentifier)
+                    self?.indexCoordinator.forceReindex()
+                    return true
+                } catch {
+                    NSSound.beep()
+                    return false
+                }
             }
         )
 
         let panel = LauncherPanel(viewModel: viewModel, iconCache: iconCache)
         panel.onRevealInFinder = { [weak viewModel] in
             viewModel?.revealSelectedInFinder()
+        }
+        panel.onTrashApp = { [weak viewModel] in
+            viewModel?.trashSelectedApp() ?? false
         }
         panel.onQuit = {
             NSApp.terminate(nil)

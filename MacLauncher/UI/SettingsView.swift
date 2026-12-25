@@ -83,27 +83,20 @@ struct SettingsView: View {
                     }
                 }
 
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(alignment: .center, spacing: 8) {
-                        Text("Hide Menu Bar Icon")
-                            .font(.system(size: 13))
-                        Spacer()
-                        Toggle("Hide Menu Bar Icon", isOn: Binding(
-                            get: { settingsStore.isMenuBarIconHidden },
-                            set: { newValue in
-                                settingsStore.isMenuBarIconHidden = newValue
-                                onMenuBarVisibilityChanged(newValue)
-                            }
-                        ))
-                        .labelsHidden()
-                        .toggleStyle(.switch)
-                        .controlSize(.small)
-                    }
-
-                    Text("Reopen Mac Launcher from Applications or Finder to restore.")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                HStack(alignment: .center, spacing: 8) {
+                    Text("Hide Menu Bar Icon")
+                        .font(.system(size: 13))
+                    Spacer()
+                    Toggle("Hide Menu Bar Icon", isOn: Binding(
+                        get: { settingsStore.isMenuBarIconHidden },
+                        set: { newValue in
+                            settingsStore.isMenuBarIconHidden = newValue
+                            onMenuBarVisibilityChanged(newValue)
+                        }
+                    ))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
                 }
             }
             .padding(.horizontal, 14)

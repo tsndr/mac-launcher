@@ -52,6 +52,8 @@ final class LauncherViewModel {
     @ObservationIgnored private let onLaunchApp: (URL) -> Void
     @ObservationIgnored private let onRevealInFinder: (URL) -> Void
     @ObservationIgnored private let onCopyResult: (String) -> Void
+    @ObservationIgnored private let canTrashApp: (AppEntry) -> Bool
+    @ObservationIgnored private let onTrashApp: (AppEntry) -> Bool
     @ObservationIgnored var onDismiss: () -> Void
     @ObservationIgnored var onPreferredHeightChanged: ((CGFloat) -> Void)?
 
@@ -101,6 +103,11 @@ final class LauncherViewModel {
         return false
     }
 
+    var canTrashSelectedApp: Bool {
+        guard let result = selectedResult else { return false }
+        return canTrashApp(result.app)
+    }
+
     init(
         searchEngine: SearchEngine = SearchEngine(),
         calculatorEngine: CalculatorEngine = CalculatorEngine(),
@@ -109,6 +116,10 @@ final class LauncherViewModel {
         onLaunchApp: @escaping (URL) -> Void,
         onRevealInFinder: @escaping (URL) -> Void,
         onCopyResult: @escaping (String) -> Void = { _ in },
+        canTrashApp: @escaping (AppEntry) -> Bool = {
+            AppTrashManager.canTrashApp(at: $0.url, bundleIdentifier: $0.bundleIdentifier)
+        },
+        onTrashApp: @escaping (AppEntry) -> Bool = { _ in false },
         onDismiss: @escaping () -> Void = {}
     ) {
         self.searchEngine = searchEngine
@@ -118,6 +129,8 @@ final class LauncherViewModel {
         self.onLaunchApp = onLaunchApp
         self.onRevealInFinder = onRevealInFinder
         self.onCopyResult = onCopyResult
+        self.canTrashApp = canTrashApp
+        self.onTrashApp = onTrashApp
         self.onDismiss = onDismiss
     }
 
@@ -173,6 +186,17 @@ final class LauncherViewModel {
         activate(item, revealInFinder: true)
     }
 
+    @discardableResult
+    func trashSelectedApp() -> Bool {
+        guard let result = selectedResult else { return false }
+        let previousIndex = selectedIndex
+        if onTrashApp(result.app) {
+            apps.removeAll { $0.id == result.app.id }
+            updateResults(preservingSelectionAt: previousIndex)
+        }
+        return true
+    }
+
     func activateResult(at index: Int, revealInFinder: Bool = false) {
         guard items.indices.contains(index) else { return }
         selectedIndex = index
@@ -200,7 +224,7 @@ final class LauncherViewModel {
         }
     }
 
-    private func updateResults() {
+    private func updateResults(preservingSelectionAt preferredIndex: Int? = nil) {
         let calcResult = calculatorEngine.evaluate(query)
         let newResults = searchEngine.search(
             query: query,
@@ -219,7 +243,11 @@ final class LauncherViewModel {
         }
         combined.append(contentsOf: newResults.map(LauncherItem.app))
         items = combined
-        selectedIndex = 0
+        if let preferredIndex, !combined.isEmpty {
+            selectedIndex = min(max(0, preferredIndex), combined.count - 1)
+        } else {
+            selectedIndex = 0
+        }
 
         var counts: [String: Int] = [:]
         var duplicates: Set<String> = []

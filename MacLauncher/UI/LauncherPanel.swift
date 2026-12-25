@@ -18,6 +18,7 @@ final class LauncherPanel: NSPanel, NSWindowDelegate {
 
     var onDismissed: (() -> Void)?
     var onRevealInFinder: (() -> Void)?
+    var onTrashApp: (() -> Bool)?
     var onQuit: (() -> Void)?
 
     init(viewModel: LauncherViewModel, iconCache: IconCache) {
@@ -83,6 +84,9 @@ final class LauncherPanel: NSPanel, NSWindowDelegate {
         if flags == .command {
             if Int(event.keyCode) == kVK_Return || Int(event.keyCode) == kVK_ANSI_KeypadEnter {
                 onRevealInFinder?()
+                return true
+            }
+            if Int(event.keyCode) == kVK_Delete, onTrashApp?() == true {
                 return true
             }
 

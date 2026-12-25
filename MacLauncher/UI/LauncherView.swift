@@ -13,7 +13,7 @@ struct LauncherView: View {
                 Divider()
                     .opacity(0.25)
 
-                if viewModel.results.isEmpty {
+                if viewModel.items.isEmpty {
                     emptyStateView
                 } else {
                     resultsList
@@ -60,38 +60,43 @@ struct LauncherView: View {
     }
 
     private var resultsList: some View {
-        let visibleCount = min(viewModel.results.count, LauncherViewModel.Layout.maxVisibleRows)
-        let listHeight = CGFloat(visibleCount) * LauncherViewModel.Layout.rowHeight
-            + CGFloat(max(0, visibleCount - 1)) * LauncherViewModel.Layout.rowSpacing
-            + LauncherViewModel.Layout.listVerticalPadding
-
-        return ScrollViewReader { proxy in
+        ScrollViewReader { proxy in
             ScrollView(.vertical, showsIndicators: false) {
                 LazyVStack(spacing: LauncherViewModel.Layout.rowSpacing) {
-                    ForEach(Array(viewModel.results.enumerated()), id: \.element.id) { index, result in
-                        LauncherResultRow(
-                            result: result,
-                            icon: iconCache.icon(for: result.app),
-                            isSelected: index == viewModel.selectedIndex,
-                            showFolderSubtitle: viewModel.duplicateDisplayNames.contains(result.app.displayName)
-                        )
-                        .id(result.id)
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            let reveal = NSEvent.modifierFlags.contains(.command)
-                            viewModel.activateResult(at: index, revealInFinder: reveal)
-                        }
+                    ForEach(Array(viewModel.items.enumerated()), id: \.element.id) { index, item in
+                        rowView(for: item, isSelected: index == viewModel.selectedIndex)
+                            .id(item.id)
+                            .contentShape(Rectangle())
+                            .onTapGesture {
+                                let reveal = NSEvent.modifierFlags.contains(.command)
+                                viewModel.activateResult(at: index, revealInFinder: reveal)
+                            }
                     }
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, LauncherViewModel.Layout.listVerticalPadding / 2)
             }
-            .frame(height: listHeight)
+            .frame(height: viewModel.listHeight)
             .onChange(of: viewModel.selectedIndex) { _, newIndex in
-                if viewModel.results.indices.contains(newIndex) {
-                    proxy.scrollTo(viewModel.results[newIndex].id, anchor: .center)
+                if viewModel.items.indices.contains(newIndex) {
+                    proxy.scrollTo(viewModel.items[newIndex].id, anchor: .center)
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private func rowView(for item: LauncherItem, isSelected: Bool) -> some View {
+        switch item {
+        case .calculator(let calcResult):
+            CalculatorResultRow(result: calcResult, isSelected: isSelected)
+        case .app(let result):
+            LauncherResultRow(
+                result: result,
+                icon: iconCache.icon(for: result.app),
+                isSelected: isSelected,
+                showFolderSubtitle: viewModel.duplicateDisplayNames.contains(result.app.displayName)
+            )
         }
     }
 
@@ -108,8 +113,12 @@ struct LauncherView: View {
 
     private var footerBar: some View {
         HStack(spacing: 16) {
-            keyHint("↩", label: "Open")
-            keyHint("⌘↩", label: "Reveal in Finder")
+            if viewModel.isCalculatorSelected {
+                keyHint("↩", label: "Copy Result")
+            } else {
+                keyHint("↩", label: "Open")
+                keyHint("⌘↩", label: "Reveal in Finder")
+            }
             Spacer()
             keyHint("⎋", label: "Close")
         }
@@ -191,5 +200,63 @@ private struct LauncherResultRow: View {
             }
         }
         return attributed
+    }
+}
+
+private struct CalculatorResultRow: View {
+    let result: CalculatorResult
+    let isSelected: Bool
+
+    var body: some View {
+        HStack(spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(Color.accentColor.opacity(0.16))
+                Image(systemName: "plus.forwardslash.minus")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Color.accentColor)
+            }
+            .frame(width: 32, height: 32)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(result.formattedValue)
+                    .font(.system(size: 22, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+
+                Text(result.expression)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+
+            Spacer(minLength: 8)
+
+            if isSelected {
+                Text("Copy")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(.primary.opacity(0.08), in: Capsule())
+            }
+        }
+        .padding(.horizontal, 12)
+        .frame(height: LauncherViewModel.Layout.calculatorRowHeight)
+        .background {
+            if isSelected {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(Color.accentColor.opacity(0.22))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(.primary.opacity(0.12), lineWidth: 0.5)
+                    )
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(result.expression) equals \(result.formattedValue)")
+        .accessibilityHint("Press Return to copy result")
     }
 }

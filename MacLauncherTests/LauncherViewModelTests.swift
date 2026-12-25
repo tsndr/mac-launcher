@@ -1,3 +1,5 @@
+import AppKit
+import Carbon.HIToolbox
 import Foundation
 import XCTest
 @testable import MacLauncher
@@ -100,5 +102,148 @@ final class LauncherViewModelTests: XCTestCase {
 
         delegate.handleApplicationReopen()
         XCTAssertFalse(settings.isMenuBarIconHidden)
+    }
+
+    func testCalculatorResultCopiesOnEnterAndDismissesWithoutRecordingFrecency() {
+        let store = FrecencyStore(fileURL: nil)
+        var launchedURLs: [URL] = []
+        var revealedURLs: [URL] = []
+        var copiedValues: [String] = []
+        var dismissCount = 0
+
+        let vm = LauncherViewModel(
+            calculatorEngine: CalculatorEngine(locale: Locale(identifier: "en_US")),
+            frecencyStore: store,
+            onLaunchApp: { launchedURLs.append($0) },
+            onRevealInFinder: { revealedURLs.append($0) },
+            onCopyResult: { copiedValues.append($0) },
+            onDismiss: { dismissCount += 1 }
+        )
+        vm.updateCatalog([makeApp("Safari"), makeApp("Calculator")])
+        vm.query = "1000 * 25"
+
+        XCTAssertEqual(vm.calculatorResult?.formattedValue, "25,000")
+        XCTAssertEqual(vm.calculatorResult?.copyValue, "25000")
+        XCTAssertTrue(vm.isCalculatorSelected)
+        XCTAssertNil(vm.selectedResult)
+        XCTAssertEqual(vm.items.count, 1)
+        XCTAssertEqual(
+            vm.preferredPanelHeight,
+            LauncherViewModel.Layout.searchBarHeight
+                + 1
+                + LauncherViewModel.Layout.listVerticalPadding
+                + LauncherViewModel.Layout.calculatorRowHeight
+                + 1
+                + LauncherViewModel.Layout.footerHeight
+        )
+
+        // Cmd+Enter is a no-op when calculator result is selected
+        vm.revealSelectedInFinder()
+        XCTAssertTrue(revealedURLs.isEmpty)
+        XCTAssertTrue(copiedValues.isEmpty)
+        XCTAssertEqual(dismissCount, 0)
+
+        // Enter copies raw value and dismisses
+        vm.launchSelected()
+        XCTAssertEqual(copiedValues, ["25000"])
+        XCTAssertTrue(launchedURLs.isEmpty)
+        XCTAssertEqual(dismissCount, 1)
+
+        // prepareForShow resets calculator state
+        vm.prepareForShow()
+        XCTAssertNil(vm.calculatorResult)
+        XCTAssertTrue(vm.items.isEmpty)
+        XCTAssertEqual(vm.preferredPanelHeight, LauncherViewModel.Layout.searchBarHeight)
+    }
+
+    func testNavigationBetweenCalculatorResultAndMatchingApps() {
+        let store = FrecencyStore(fileURL: nil)
+        var launchedURLs: [URL] = []
+        var copiedValues: [String] = []
+
+        let app = makeApp("2+2 Studio")
+        let vm = LauncherViewModel(
+            calculatorEngine: CalculatorEngine(locale: Locale(identifier: "en_US")),
+            frecencyStore: store,
+            onLaunchApp: { launchedURLs.append($0) },
+            onRevealInFinder: { _ in },
+            onCopyResult: { copiedValues.append($0) }
+        )
+        vm.updateCatalog([app])
+        vm.query = "2+2"
+
+        XCTAssertEqual(vm.items.count, 2)
+        XCTAssertTrue(vm.isCalculatorSelected)
+
+        vm.moveSelectionDown()
+        XCTAssertFalse(vm.isCalculatorSelected)
+        XCTAssertEqual(vm.selectedResult?.app, app)
+
+        vm.launchSelected()
+        XCTAssertEqual(launchedURLs, [app.url])
+        XCTAssertTrue(copiedValues.isEmpty)
+
+        vm.moveSelectionUp()
+        XCTAssertTrue(vm.isCalculatorSelected)
+
+        vm.activateResult(at: 0, revealInFinder: true)
+        XCTAssertEqual(copiedValues, ["4"])
+    }
+
+    func testPanelCommandQTriggersQuitAndCommandVPastesIntoFocusedField() throws {
+        let vm = LauncherViewModel(
+            frecencyStore: FrecencyStore(fileURL: nil),
+            onLaunchApp: { _ in },
+            onRevealInFinder: { _ in }
+        )
+        let panel = LauncherPanel(viewModel: vm, iconCache: IconCache())
+        var quitCount = 0
+        panel.onQuit = { quitCount += 1 }
+
+        let quitEvent = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown,
+            location: .zero,
+            modifierFlags: .command,
+            timestamp: 0,
+            windowNumber: panel.windowNumber,
+            context: nil,
+            characters: "q",
+            charactersIgnoringModifiers: "q",
+            isARepeat: false,
+            keyCode: UInt16(kVK_ANSI_Q)
+        ))
+        XCTAssertTrue(panel.performKeyEquivalent(with: quitEvent))
+        XCTAssertEqual(quitCount, 1)
+
+        // Verify Command+V pastes into the focused text field inside the panel
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 200, height: 30))
+        panel.contentView?.addSubview(field)
+        XCTAssertTrue(panel.makeFirstResponder(field))
+
+        let pasteboard = NSPasteboard.general
+        let savedClipboard = pasteboard.string(forType: .string)
+        defer {
+            pasteboard.clearContents()
+            if let savedClipboard {
+                pasteboard.setString(savedClipboard, forType: .string)
+            }
+        }
+        pasteboard.clearContents()
+        pasteboard.setString("12 + 34", forType: .string)
+
+        let pasteEvent = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown,
+            location: .zero,
+            modifierFlags: .command,
+            timestamp: 0,
+            windowNumber: panel.windowNumber,
+            context: nil,
+            characters: "v",
+            charactersIgnoringModifiers: "v",
+            isARepeat: false,
+            keyCode: UInt16(kVK_ANSI_V)
+        ))
+        XCTAssertTrue(panel.performKeyEquivalent(with: pasteEvent))
+        XCTAssertEqual(field.stringValue, "12 + 34")
     }
 }

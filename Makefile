@@ -11,7 +11,7 @@ INSTALL_DIR   := /Applications
 INSTALLED_APP := $(INSTALL_DIR)/$(APP_NAME).app
 PROJECT_DIRS  := $(shell find MacLauncher MacLauncherTests -type d 2>/dev/null)
 
-.PHONY: help project build release test run install uninstall clean
+.PHONY: help project build release package test test-release run install uninstall clean
 
 help: ## List available commands
 	@echo "Available commands:"
@@ -47,12 +47,18 @@ release: $(PROJECT_PBX) ## Build universal Release configuration
 		ENABLE_HARDENED_RUNTIME=NO \
 		CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO
 
+package: ## Build local ad-hoc universal DMG
+	./scripts/release.sh --allow-adhoc --skip-notarize --skip-tests
+
 test: $(PROJECT_PBX) ## Run unit tests
 	xcodebuild test \
 		-project "$(PROJECT)" \
 		-scheme "$(SCHEME)" \
 		-destination platform=macOS \
 		-derivedDataPath "$(DERIVED_DATA)"
+
+test-release: ## Run release pipeline tests
+	./scripts/test-release-pipeline.sh
 
 run: build ## Build Debug and launch MacLauncher.app
 	open "$(DEBUG_APP)"

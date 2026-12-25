@@ -1,0 +1,399 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]*.[0-9]*.[0-9]*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (e.g. 1.0.0; defaults to 0.0.0 for dry runs, required when dry_run is false)'
+        required: false
+        type: string
+      dry_run:
+        description: 'Build, sign, and verify without publishing a GitHub Release or bumping Homebrew Cask'
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    timeout-minutes: 45
+    runs-on: [self-hosted, macOS, ARM64]
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      sha256: ${{ steps.build.outputs.sha256 }}
+      dry_run: ${{ steps.meta.outputs.dry_run }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Resolve release metadata
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+
+          if [[ "$EVENT_NAME" == "push" ]]; then
+            VERSION="${REF_NAME#v}"
+            IS_DRY_RUN="false"
+            if [[ "$REF_NAME" != "v${VERSION}" ]]; then
+              echo "::error::Release tag must start with 'v' followed by X.Y.Z (got '${REF_NAME}')"
+              exit 1
+            fi
+          else
+            if [[ "$INPUT_DRY_RUN" == "false" ]]; then
+              IS_DRY_RUN="false"
+            else
+              IS_DRY_RUN="true"
+            fi
+
+            if [[ -n "$INPUT_VERSION" ]]; then
+              VERSION="${INPUT_VERSION#v}"
+            elif [[ "$IS_DRY_RUN" == "true" ]]; then
+              VERSION="0.0.0"
+            else
+              echo "::error::Non-dry-run workflow_dispatch releases require an explicit version input (e.g. 1.0.0)"
+              exit 1
+            fi
+
+            if [[ "$IS_DRY_RUN" == "false" && "$REF" != "refs/heads/main" ]]; then
+              echo "::error::Non-dry-run workflow_dispatch releases must run from refs/heads/main (got '${REF}')"
+              exit 1
+            fi
+          fi
+
+          if ! (LC_ALL=C; [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]); then
+            echo "::error::Invalid semver version: '${VERSION}' (expected X.Y.Z)"
+            exit 1
+          fi
+
+          if [[ "$IS_DRY_RUN" == "false" && "$VERSION" == "0.0.0" ]]; then
+            echo "::error::Refusing to publish placeholder version '0.0.0'"
+            exit 1
+          fi
+
+          if [[ "$EVENT_NAME" != "push" && "$IS_DRY_RUN" == "false" ]]; then
+            TAG="v${VERSION}"
+            rc=0
+            git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1 || rc=$?
+            if [[ "$rc" -eq 0 ]]; then
+              echo "::error::Tag '${TAG}' already exists on origin; refusing to publish duplicate release."
+              exit 1
+            elif [[ "$rc" -ne 2 ]]; then
+              echo "::error::Failed to verify whether tag '${TAG}' exists on origin (git ls-remote exited with ${rc})."
+              exit 1
+            fi
+          fi
+
+          {
+            echo "version=${VERSION}"
+            echo "build_number=${RUN_NUMBER}"
+            echo "dry_run=${IS_DRY_RUN}"
+          } >> "$GITHUB_OUTPUT"
+
+          echo "Resolved release: version=${VERSION} build_number=${RUN_NUMBER} dry_run=${IS_DRY_RUN}"
+
+      - name: Configure environment and tools
+        uses: ./.github/actions/setup-macos-env
+
+      - name: Run unit tests and pipeline tests
+        run: |
+          set -euo pipefail
+          make test
+          ./scripts/test-release-pipeline.sh
+
+      - name: Import signing certificate and notarization key
+        id: signing
+        env:
+          IS_DRY_RUN: ${{ steps.meta.outputs.dry_run }}
+          APPLE_CERTIFICATE_BASE64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          DEVELOPER_ID_APPLICATION: ${{ secrets.DEVELOPER_ID_APPLICATION }}
+          APP_STORE_CONNECT_API_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          umask 077
+
+          if [[ "$IS_DRY_RUN" == "false" ]]; then
+            MISSING=()
+            [[ -n "$APPLE_CERTIFICATE_BASE64" ]] || MISSING+=("APPLE_CERTIFICATE_BASE64")
+            [[ -n "$APPLE_CERTIFICATE_PASSWORD" ]] || MISSING+=("APPLE_CERTIFICATE_PASSWORD")
+            [[ -n "$DEVELOPER_ID_APPLICATION" ]] || MISSING+=("DEVELOPER_ID_APPLICATION")
+            [[ -n "$APP_STORE_CONNECT_API_KEY_BASE64" ]] || MISSING+=("APP_STORE_CONNECT_API_KEY_BASE64")
+            [[ -n "$APP_STORE_CONNECT_API_KEY_ID" ]] || MISSING+=("APP_STORE_CONNECT_API_KEY_ID")
+            [[ -n "$APP_STORE_CONNECT_API_ISSUER_ID" ]] || MISSING+=("APP_STORE_CONNECT_API_ISSUER_ID")
+
+            if [[ "${#MISSING[@]}" -gt 0 ]]; then
+              echo "::error::Missing required signing/notarization secrets for release: ${MISSING[*]}. See RELEASING.md."
+              exit 1
+            fi
+          elif [[ -z "$APPLE_CERTIFICATE_BASE64" ]]; then
+            echo "APPLE_CERTIFICATE_BASE64 is unset during dry run; falling back to ad-hoc signing without notarization."
+            echo "adhoc_fallback=true" >> "$GITHUB_OUTPUT"
+            echo "api_key_path=" >> "$GITHUB_OUTPUT"
+            echo "keychain_path=" >> "$GITHUB_OUTPUT"
+            exit 0
+          else
+            if [[ -z "$APPLE_CERTIFICATE_PASSWORD" || -z "$DEVELOPER_ID_APPLICATION" ]]; then
+              echo "::error::APPLE_CERTIFICATE_BASE64 is set, but APPLE_CERTIFICATE_PASSWORD or DEVELOPER_ID_APPLICATION is missing."
+              exit 1
+            fi
+          fi
+
+          KEYCHAIN_PATH="${RUNNER_TEMP}/build-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.keychain-db"
+          SAVED_KEYCHAINS_FILE="${RUNNER_TEMP}/saved-keychains-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.txt"
+          KEYCHAIN_PASSWORD="$(openssl rand -base64 32)"
+          CERT_PATH="${RUNNER_TEMP}/developer-id-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.p12"
+          trap 'rm -f "$CERT_PATH"' EXIT
+
+          : > "$SAVED_KEYCHAINS_FILE"
+          while IFS= read -r line; do
+            kc="$(printf '%s' "$line" | sed -e 's/^[[:space:]]*"//' -e 's/"[[:space:]]*$//')"
+            [[ -n "$kc" && "$kc" != "$KEYCHAIN_PATH" ]] && printf '%s\n' "$kc" >> "$SAVED_KEYCHAINS_FILE"
+          done < <(security list-keychains -d user)
+
+          printf '%s' "$APPLE_CERTIFICATE_BASE64" | base64 --decode > "$CERT_PATH"
+          chmod 600 "$CERT_PATH"
+
+          security delete-keychain "$KEYCHAIN_PATH" 2>/dev/null || true
+          rm -f "$KEYCHAIN_PATH"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 1800 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security import "$CERT_PATH" \
+            -P "$APPLE_CERTIFICATE_PASSWORD" \
+            -T /usr/bin/codesign \
+            -T /usr/bin/security \
+            -t cert \
+            -f pkcs12 \
+            -k "$KEYCHAIN_PATH"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security list-keychains -d user -s "$KEYCHAIN_PATH"
+
+          API_KEY_PATH=""
+          if [[ -n "$APP_STORE_CONNECT_API_KEY_BASE64" ]]; then
+            API_KEY_PATH="${RUNNER_TEMP}/AuthKey-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.p8"
+            printf '%s' "$APP_STORE_CONNECT_API_KEY_BASE64" | base64 --decode > "$API_KEY_PATH"
+            chmod 600 "$API_KEY_PATH"
+          fi
+
+          echo "adhoc_fallback=false" >> "$GITHUB_OUTPUT"
+          echo "api_key_path=${API_KEY_PATH}" >> "$GITHUB_OUTPUT"
+          echo "keychain_path=${KEYCHAIN_PATH}" >> "$GITHUB_OUTPUT"
+
+      - name: Build, sign, notarize, and package DMG
+        id: build
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          BUILD_NUMBER: ${{ steps.meta.outputs.build_number }}
+          IS_DRY_RUN: ${{ steps.meta.outputs.dry_run }}
+          ADHOC_FALLBACK: ${{ steps.signing.outputs.adhoc_fallback }}
+          KEYCHAIN_PATH: ${{ steps.signing.outputs.keychain_path }}
+          DEVELOPER_ID_APPLICATION: ${{ steps.signing.outputs.adhoc_fallback != 'true' && secrets.DEVELOPER_ID_APPLICATION || '' }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APP_STORE_CONNECT_API_KEY_PATH: ${{ steps.signing.outputs.api_key_path }}
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+
+          ARGS=(
+            --version "$VERSION"
+            --build-number "$BUILD_NUMBER"
+            --skip-tests
+          )
+
+          if [[ -n "${KEYCHAIN_PATH:-}" ]]; then
+            ARGS+=(--keychain "$KEYCHAIN_PATH")
+          fi
+
+          if [[ "$IS_DRY_RUN" == "true" && "$ADHOC_FALLBACK" == "true" ]]; then
+            ARGS+=(--allow-adhoc --skip-notarize)
+          elif [[ "$IS_DRY_RUN" == "true" && -z "${APP_STORE_CONNECT_API_KEY_PATH:-}" ]]; then
+            echo "APP_STORE_CONNECT_API_KEY_BASE64 is unset during dry run; skipping notarization."
+            ARGS+=(--skip-notarize)
+          fi
+
+          rm -rf build/release
+          ./scripts/release.sh "${ARGS[@]}"
+
+          SHA256="$(awk -F= '$1 == "SHA256" { print $2; exit }' build/release/release.env)"
+          if [[ -z "$SHA256" ]]; then
+            echo "::error::Failed to read SHA256 from build/release/release.env"
+            exit 1
+          fi
+
+          echo "sha256=${SHA256}" >> "$GITHUB_OUTPUT"
+
+      - name: Render and verify Homebrew Cask
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          SHA256: ${{ steps.build.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          ./scripts/render-cask.sh "$VERSION" "$SHA256" > build/release/mac-launcher.rb
+          ruby -c build/release/mac-launcher.rb
+
+      - name: Clean up temporary keychain and API key
+        if: always()
+        run: |
+          KEYCHAIN_PATH="${RUNNER_TEMP}/build-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.keychain-db"
+          SAVED_KEYCHAINS_FILE="${RUNNER_TEMP}/saved-keychains-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.txt"
+          CERT_PATH="${RUNNER_TEMP}/developer-id-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.p12"
+          API_KEY_PATH="${RUNNER_TEMP}/AuthKey-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.p8"
+
+          if [[ -f "$SAVED_KEYCHAINS_FILE" ]]; then
+            RESTORE_KEYCHAINS=()
+            while IFS= read -r kc; do
+              [[ -n "$kc" ]] && RESTORE_KEYCHAINS+=("$kc")
+            done < "$SAVED_KEYCHAINS_FILE"
+            if [[ "${#RESTORE_KEYCHAINS[@]}" -gt 0 ]]; then
+              security list-keychains -d user -s "${RESTORE_KEYCHAINS[@]}" || true
+            elif [[ -f "${HOME}/Library/Keychains/login.keychain-db" ]]; then
+              security list-keychains -d user -s "${HOME}/Library/Keychains/login.keychain-db" || true
+            fi
+          fi
+          security delete-keychain "$KEYCHAIN_PATH" 2>/dev/null || true
+          rm -f "$KEYCHAIN_PATH" "$API_KEY_PATH" "$CERT_PATH" "$SAVED_KEYCHAINS_FILE"
+
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mac-launcher-${{ steps.meta.outputs.version }}
+          path: |
+            build/release/MacLauncher-${{ steps.meta.outputs.version }}.dmg
+            build/release/MacLauncher-${{ steps.meta.outputs.version }}.dmg.sha256
+            build/release/mac-launcher.rb
+          if-no-files-found: error
+
+  publish:
+    timeout-minutes: 15
+    needs: release
+    if: needs.release.outputs.dry_run == 'false'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      published: ${{ steps.publish.outputs.published || 'false' }}
+    steps:
+      - name: Download release artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mac-launcher-${{ needs.release.outputs.version }}
+          path: release-artifacts
+
+      - name: Publish GitHub Release
+        id: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.release.outputs.version }}
+          EXPECTED_SHA256: ${{ needs.release.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+
+          TAG="v${VERSION}"
+          DMG="release-artifacts/MacLauncher-${VERSION}.dmg"
+          SHA="release-artifacts/MacLauncher-${VERSION}.dmg.sha256"
+
+          (cd release-artifacts && shasum -a 256 -c "MacLauncher-${VERSION}.dmg.sha256")
+          ACTUAL_SHA256="$(awk '{print $1; exit}' "$SHA")"
+          if [[ "$ACTUAL_SHA256" != "$EXPECTED_SHA256" ]]; then
+            echo "::error::Artifact SHA-256 mismatch: expected '${EXPECTED_SHA256}', got '${ACTUAL_SHA256}'"
+            exit 1
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::GitHub Release '${TAG}' already exists; refusing to overwrite a published release."
+            exit 1
+          fi
+
+          gh release create "$TAG" "$DMG" "$SHA" \
+            --target "$GITHUB_SHA" \
+            --title "$TAG" \
+            --generate-notes
+
+          echo "published=true" >> "$GITHUB_OUTPUT"
+
+  bump-homebrew-cask:
+    timeout-minutes: 15
+    needs: [release, publish]
+    if: needs.publish.outputs.published == 'true'
+    runs-on: [self-hosted, macOS, ARM64]
+    permissions: {}
+    steps:
+      - name: Bump Homebrew Cask
+        env:
+          HOMEBREW_GITHUB_API_TOKEN: ${{ secrets.HOMEBREW_GITHUB_API_TOKEN }}
+          HOMEBREW_GIT_NAME: github-actions[bot]
+          HOMEBREW_GIT_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          VERSION: ${{ needs.release.outputs.version }}
+          SHA256: ${{ needs.release.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+
+          unset HOMEBREW_NO_AUTO_UPDATE
+
+          PATH_PREFIX=""
+          for dir in /opt/homebrew/bin /usr/local/bin; do
+            if [[ -d "$dir" ]]; then
+              PATH_PREFIX="${PATH_PREFIX:+${PATH_PREFIX}:}${dir}"
+            fi
+          done
+          if [[ -n "$PATH_PREFIX" ]]; then
+            export PATH="${PATH_PREFIX}:${PATH}"
+          fi
+
+          if [[ -z "${HOMEBREW_GITHUB_API_TOKEN:-}" ]]; then
+            echo "HOMEBREW_GITHUB_API_TOKEN is not set; skipping Homebrew Cask bump."
+            echo "Configure this secret (see RELEASING.md) to automate PRs to Homebrew/homebrew-cask."
+            exit 0
+          fi
+
+          if ! brew info --cask homebrew/cask/mac-launcher >/dev/null 2>&1; then
+            echo "Cask 'mac-launcher' is not yet present in official Homebrew/homebrew-cask."
+            echo "Download 'mac-launcher.rb' from the 'mac-launcher-${VERSION}' workflow artifact and submit the initial PR to Homebrew/homebrew-cask."
+            echo "See RELEASING.md for step-by-step instructions. Future releases will auto-bump once merged."
+            exit 0
+          fi
+
+          RELEASE_URL="https://github.com/tsndr/mac-launcher/releases/download/v${VERSION}/MacLauncher-${VERSION}.dmg"
+          URL_READY=0
+          for attempt in 1 2 3 4 5; do
+            if curl --fail --silent --show-error --location --head --connect-timeout 10 --max-time 30 "$RELEASE_URL" >/dev/null; then
+              URL_READY=1
+              break
+            fi
+            echo "Release URL not yet reachable (attempt ${attempt}/5); retrying in 5s..."
+            sleep 5
+          done
+          if [[ "$URL_READY" -ne 1 ]]; then
+            echo "::error::Release URL did not become reachable after 5 attempts: ${RELEASE_URL}"
+            exit 1
+          fi
+
+          brew bump-cask-pr \
+            --no-browse \
+            --version="$VERSION" \
+            --sha256="$SHA256" \
+            mac-launcher

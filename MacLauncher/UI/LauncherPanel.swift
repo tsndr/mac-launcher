@@ -18,6 +18,7 @@ final class LauncherPanel: NSPanel, NSWindowDelegate {
 
     var onDismissed: (() -> Void)?
     var onRevealInFinder: (() -> Void)?
+    var onQuit: (() -> Void)?
 
     init(viewModel: LauncherViewModel, iconCache: IconCache) {
         let initialSize = Self.panelSize(forContentHeight: LauncherViewModel.Layout.searchBarHeight)
@@ -77,11 +78,53 @@ final class LauncherPanel: NSPanel, NSWindowDelegate {
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-        if flags == .command && (Int(event.keyCode) == kVK_Return || Int(event.keyCode) == kVK_ANSI_KeypadEnter) {
-            onRevealInFinder?()
+            .subtracting([.capsLock, .numericPad])
+
+        if flags == .command {
+            if Int(event.keyCode) == kVK_Return || Int(event.keyCode) == kVK_ANSI_KeypadEnter {
+                onRevealInFinder?()
+                return true
+            }
+
+            switch event.charactersIgnoringModifiers?.lowercased() {
+            case "q":
+                onQuit?()
+                return true
+            case "v":
+                return sendEditAction(#selector(NSText.paste(_:)))
+            case "c":
+                return sendEditAction(#selector(NSText.copy(_:)))
+            case "x":
+                return sendEditAction(#selector(NSText.cut(_:)))
+            case "a":
+                return sendEditAction(#selector(NSText.selectAll(_:)))
+            case "z":
+                return sendEditAction(Selector(("undo:")))
+            default:
+                break
+            }
+        } else if flags == [.command, .shift],
+                  event.charactersIgnoringModifiers?.lowercased() == "z"
+        {
+            return sendEditAction(Selector(("redo:")))
+        }
+
+        return super.performKeyEquivalent(with: event)
+    }
+
+    private func sendEditAction(_ action: Selector) -> Bool {
+        if let responder = firstResponder, responder.tryToPerform(action, with: self) {
             return true
         }
-        return super.performKeyEquivalent(with: event)
+        if action == Selector(("undo:")), let undoManager = firstResponder?.undoManager, undoManager.canUndo {
+            undoManager.undo()
+            return true
+        }
+        if action == Selector(("redo:")), let undoManager = firstResponder?.undoManager, undoManager.canRedo {
+            undoManager.redo()
+            return true
+        }
+        return NSApp.sendAction(action, to: nil, from: self)
     }
 
     func showCenteredOnActiveScreen() {

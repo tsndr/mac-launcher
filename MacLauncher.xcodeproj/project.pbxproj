@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		0368E02025DE4273AA723A76 /* LauncherViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = DBCF258A007C872D876FF747 /* LauncherViewModel.swift */; };
 		03840667F17998CB76C7E16D /* DirectoryWatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3836D93B157C19DF738566C /* DirectoryWatcher.swift */; };
+		0F2262DA2DCED809C6365A35 /* CalculatorEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA93A97C27944A419EBB0D41 /* CalculatorEngine.swift */; };
 		2E0EBC57998A89CB5589E053 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5029AFD061D435D2529A0D49 /* Assets.xcassets */; };
 		2ED761A5A150CE0134A7D69C /* LauncherSearchField.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAFF824095725CC1694A2B41 /* LauncherSearchField.swift */; };
 		3445ED7E627578B4032815E8 /* MacLauncherApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC4861440A5AA964EED128F8 /* MacLauncherApp.swift */; };
@@ -21,6 +22,7 @@
 		554AC38100978332B9AD66A3 /* LaunchAtLoginManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9A9753CFEC243CEDBBD7F1A /* LaunchAtLoginManager.swift */; };
 		6653527C8588CE66DC5AFEBB /* AppScannerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BB29172744AC0CC2BD7C458 /* AppScannerTests.swift */; };
 		6FDD283ACD9B2FF5AD771AF3 /* AppScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 413507C2379F3372EAF530F7 /* AppScanner.swift */; };
+		92702D4AE948D27900712F49 /* CalculatorEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8103A7DFD0FDD708A478D89 /* CalculatorEngineTests.swift */; };
 		96B7D1060D61743D108F0663 /* SearchEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FAC2BC4A070BABAC77C6CBB /* SearchEngineTests.swift */; };
 		A2237817EF912B5966C4CA4F /* FrecencyStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2946473C6F27D268E32E53D0 /* FrecencyStoreTests.swift */; };
 		A39037E3E406BAA145471808 /* SettingsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76719905177499D612179E07 /* SettingsStore.swift */; };
@@ -69,6 +71,7 @@
 		8F14E3CDA095E44D08D7D536 /* AppEntry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppEntry.swift; sourceTree = "<group>"; };
 		A07FB43201312CB8BA8E8932 /* ServiceManagement.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = ServiceManagement.framework; path = System/Library/Frameworks/ServiceManagement.framework; sourceTree = SDKROOT; };
 		A5EEBCB811E90FCD60BEE28F /* HotKeyRecorderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotKeyRecorderView.swift; sourceTree = "<group>"; };
+		BA93A97C27944A419EBB0D41 /* CalculatorEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalculatorEngine.swift; sourceTree = "<group>"; };
 		C00E3E0373BC22467FCF56A1 /* Carbon.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Carbon.framework; path = System/Library/Frameworks/Carbon.framework; sourceTree = SDKROOT; };
 		C82BBF717C535C5F91F7A214 /* MacLauncher.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MacLauncher.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		CAFF824095725CC1694A2B41 /* LauncherSearchField.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LauncherSearchField.swift; sourceTree = "<group>"; };
@@ -77,6 +80,7 @@
 		DBCF258A007C872D876FF747 /* LauncherViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LauncherViewModel.swift; sourceTree = "<group>"; };
 		E3836D93B157C19DF738566C /* DirectoryWatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectoryWatcher.swift; sourceTree = "<group>"; };
 		EB5B20ABDB75130DA0858DB7 /* HotKeyManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotKeyManager.swift; sourceTree = "<group>"; };
+		F8103A7DFD0FDD708A478D89 /* CalculatorEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalculatorEngineTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -138,6 +142,7 @@
 			isa = PBXGroup;
 			children = (
 				1BB29172744AC0CC2BD7C458 /* AppScannerTests.swift */,
+				F8103A7DFD0FDD708A478D89 /* CalculatorEngineTests.swift */,
 				2946473C6F27D268E32E53D0 /* FrecencyStoreTests.swift */,
 				360ADD7B6EFAD9941B6BE81C /* HotKeyComboTests.swift */,
 				3F3E83B32FFFD9DACEE82156 /* LauncherViewModelTests.swift */,
@@ -195,6 +200,14 @@
 			path = Models;
 			sourceTree = "<group>";
 		};
+		E6737AB768C4DEB214DA8868 /* Calculator */ = {
+			isa = PBXGroup;
+			children = (
+				BA93A97C27944A419EBB0D41 /* CalculatorEngine.swift */,
+			);
+			path = Calculator;
+			sourceTree = "<group>";
+		};
 		F4C47BA57E082844CD3D2393 /* MacLauncher */ = {
 			isa = PBXGroup;
 			children = (
@@ -218,6 +231,7 @@
 		FD6CEEFC4F710BA2834DCF7C /* Core */ = {
 			isa = PBXGroup;
 			children = (
+				E6737AB768C4DEB214DA8868 /* Calculator */,
 				A3EA6279FF4E106392CE4BF6 /* Indexing */,
 				E02B30021148FCCEF4454BF6 /* Models */,
 				510D8828320F4FC99A4E0630 /* Search */,
@@ -276,11 +290,11 @@
 				TargetAttributes = {
 					6F92FD8172F823788196D5AC = {
 						DevelopmentTeam = "";
-						ProvisioningStyle = Automatic;
+						ProvisioningStyle = Manual;
 					};
 					911EA8288AC260C3A1FA687F = {
 						DevelopmentTeam = "";
-						ProvisioningStyle = Automatic;
+						ProvisioningStyle = Manual;
 					};
 				};
 			};
@@ -324,6 +338,7 @@
 				A7D94CFF0B03855CC5F2D25D /* AppEntry.swift in Sources */,
 				AB52524B9DA359C7C4986353 /* AppIndexCoordinator.swift in Sources */,
 				6FDD283ACD9B2FF5AD771AF3 /* AppScanner.swift in Sources */,
+				0F2262DA2DCED809C6365A35 /* CalculatorEngine.swift in Sources */,
 				03840667F17998CB76C7E16D /* DirectoryWatcher.swift in Sources */,
 				BF3974186DD6A0F241E0FA59 /* FrecencyStore.swift in Sources */,
 				37D4071D5C41FAC7F8D8E0AB /* HotKeyManager.swift in Sources */,
@@ -346,6 +361,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				6653527C8588CE66DC5AFEBB /* AppScannerTests.swift in Sources */,
+				92702D4AE948D27900712F49 /* CalculatorEngineTests.swift in Sources */,
 				A2237817EF912B5966C4CA4F /* FrecencyStoreTests.swift in Sources */,
 				D4DD9A102ADBF005ED0B93D8 /* HotKeyComboTests.swift in Sources */,
 				B18C1CEECA701F487DCD4D7A /* LauncherViewModelTests.swift in Sources */,
@@ -370,7 +386,6 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				COMBINE_HIDPI_IMAGES = YES;
 				ENABLE_APP_SANDBOX = NO;
-				ENABLE_HARDENED_RUNTIME = NO;
 				INFOPLIST_FILE = MacLauncher/App/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
 				PRODUCT_BUNDLE_IDENTIFIER = com.tsndr.MacLauncher;
@@ -414,10 +429,13 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_IDENTITY = "-";
-				CODE_SIGN_STYLE = Automatic;
+				CODE_SIGN_STYLE = Manual;
 				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = "";
+				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
@@ -430,6 +448,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 0.0.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -474,10 +493,12 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_IDENTITY = "-";
-				CODE_SIGN_STYLE = Automatic;
+				CODE_SIGN_STYLE = Manual;
 				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = "";
+				ENABLE_HARDENED_RUNTIME = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
@@ -496,6 +517,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 0.0.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -513,7 +535,6 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				COMBINE_HIDPI_IMAGES = YES;
 				ENABLE_APP_SANDBOX = NO;
-				ENABLE_HARDENED_RUNTIME = NO;
 				INFOPLIST_FILE = MacLauncher/App/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
 				PRODUCT_BUNDLE_IDENTIFIER = com.tsndr.MacLauncher;

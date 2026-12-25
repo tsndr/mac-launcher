@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-and-package:
+    timeout-minutes: 30
+    runs-on: ${{ (github.event_name == 'push' && github.repository == 'tsndr/mac-launcher' && fromJSON('["self-hosted", "macOS", "ARM64"]')) || 'macos-26' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Configure environment and tools
+        uses: ./.github/actions/setup-macos-env
+
+      - name: Run unit tests
+        run: make test
+
+      - name: Run release pipeline tests
+        run: ./scripts/test-release-pipeline.sh --with-packaging
+
+  test-site:
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+
+      - name: Run site tests
+        run: node --test docs/tests/site.test.mjs

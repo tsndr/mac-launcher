@@ -23,6 +23,7 @@
     <img src="https://img.shields.io/badge/Swift-6.0-F05138?style=flat-square&logo=swift&logoColor=white" alt="Swift 6.0">
     <img src="https://img.shields.io/badge/Arch-arm64%20%7C%20x86__64-1E293B?style=flat-square" alt="Universal Binary arm64 and x86_64">
     <img src="https://img.shields.io/badge/Dependencies-Zero-10B981?style=flat-square" alt="Zero Dependencies">
+    <img src="https://img.shields.io/badge/License-MIT-22C55E?style=flat-square" alt="MIT License">
   </p>
 </div>
 
@@ -177,3 +178,9 @@ Mac Launcher collects no analytics or telemetry. Its only network requests are T
 
 - **Preferences**: Stored in `UserDefaults` (`com.tsndr.MacLauncher`).
 - **Usage & Frecency History**: Stored in `~/Library/Application Support/MacLauncher/usage.json` and can be wiped at any time via **Usage Ranking -> Reset History**.
+
+---
+
+## License
+
+Mac Launcher is released under the [MIT License](LICENSE).

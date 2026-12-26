@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private let iconCache: IconCache
     private let hotKeyManager: HotKeyManager
     private let launchAtLoginManager: any LaunchAtLoginControlling
+    private let updateManager: UpdateManager
 
     private var launcherViewModel: LauncherViewModel?
     private var launcherPanel: LauncherPanel?
@@ -26,7 +27,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         indexCoordinator: AppIndexCoordinator = AppIndexCoordinator(),
         iconCache: IconCache = IconCache(),
         hotKeyManager: HotKeyManager = HotKeyManager(),
-        launchAtLoginManager: any LaunchAtLoginControlling = LaunchAtLoginManager()
+        launchAtLoginManager: any LaunchAtLoginControlling = LaunchAtLoginManager(),
+        updateManager: UpdateManager = UpdateManager()
     ) {
         self.settingsStore = settingsStore
         self.frecencyStore = frecencyStore
@@ -34,6 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         self.iconCache = iconCache
         self.hotKeyManager = hotKeyManager
         self.launchAtLoginManager = launchAtLoginManager
+        self.updateManager = updateManager
         super.init()
     }
 
@@ -45,12 +48,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         setupWorkspaceObservers()
         setupIndexing()
         setupHotKey()
+        updateManager.start()
         updateMenuBarVisibility()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         closeMenuBarDropdown()
+        updateManager.stop()
         hotKeyManager.unregister()
         indexCoordinator.stop()
         frecencyStore.flush()
@@ -67,6 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             updateMenuBarVisibility()
         }
         if !isRunningTests {
+            updateManager.checkIfInvokedIntervalElapsed()
             showMenuBarDropdown()
         }
     }
@@ -273,6 +279,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     private func showMenuBarDropdown() {
         guard let button = statusItem?.button else { return }
+        updateManager.checkIfInvokedIntervalElapsed()
         if menuBarPopover?.isShown == true {
             NSApp.activate(ignoringOtherApps: true)
             menuBarPopover?.contentViewController?.view.window?.makeKey()
@@ -282,6 +289,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let view = SettingsView(
             settingsStore: settingsStore,
             indexCoordinator: indexCoordinator,
+            updateManager: updateManager,
             launchAtLoginManager: launchAtLoginManager,
             onOpenLauncher: { [weak self] in
                 self?.showLauncher()

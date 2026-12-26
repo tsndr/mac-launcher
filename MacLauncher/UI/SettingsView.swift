@@ -3,6 +3,7 @@ import SwiftUI
 struct SettingsView: View {
     @Bindable var settingsStore: SettingsStore
     @Bindable var indexCoordinator: AppIndexCoordinator
+    var updateManager: UpdateManager
     let launchAtLoginManager: any LaunchAtLoginControlling
     let onOpenLauncher: () -> Void
     let onHotKeyChanged: (HotKeyCombo) -> String?
@@ -152,6 +153,15 @@ struct SettingsView: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
+
+            if updateManager.state != .idle {
+                Divider()
+                    .padding(.horizontal, 12)
+
+                UpdateBannerView(updateManager: updateManager)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+            }
 
             Divider()
                 .padding(.horizontal, 12)

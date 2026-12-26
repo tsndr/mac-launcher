@@ -283,6 +283,7 @@ jobs:
           path: |
             build/release/MacLauncher-${{ steps.meta.outputs.version }}.dmg
             build/release/MacLauncher-${{ steps.meta.outputs.version }}.dmg.sha256
+            build/release/update.json
             build/release/mac-launcher.rb
           if-no-files-found: error
 
@@ -315,6 +316,7 @@ jobs:
           TAG="v${VERSION}"
           DMG="release-artifacts/MacLauncher-${VERSION}.dmg"
           SHA="release-artifacts/MacLauncher-${VERSION}.dmg.sha256"
+          MANIFEST="release-artifacts/update.json"
 
           (cd release-artifacts && shasum -a 256 -c "MacLauncher-${VERSION}.dmg.sha256")
           ACTUAL_SHA256="$(awk '{print $1; exit}' "$SHA")"
@@ -328,7 +330,7 @@ jobs:
             exit 1
           fi
 
-          gh release create "$TAG" "$DMG" "$SHA" \
+          gh release create "$TAG" "$DMG" "$SHA" "$MANIFEST" \
             --target "$GITHUB_SHA" \
             --title "$TAG" \
             --generate-notes

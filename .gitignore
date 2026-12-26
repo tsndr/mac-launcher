@@ -4,3 +4,7 @@ DerivedData/
 *.xcuserdatad
 *.xcworkspace
 !*.xcodeproj/project.xcworkspace
+*.p12
+*.p8
+*.cer
+release.env

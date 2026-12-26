@@ -259,6 +259,8 @@ DMG_BG_GENERATOR="${SCRIPT_DIR}/generate-dmg-background.swift"
 [[ -f "$DMG_BG_GENERATOR" ]] || die "DMG background generator not found at $DMG_BG_GENERATOR"
 DMG_DSSTORE_GENERATOR="${SCRIPT_DIR}/generate-dmg-dsstore.swift"
 [[ -f "$DMG_DSSTORE_GENERATOR" ]] || die "DMG .DS_Store generator not found at $DMG_DSSTORE_GENERATOR"
+UPDATE_MANIFEST_GENERATOR="${SCRIPT_DIR}/generate-update-manifest.sh"
+[[ -x "$UPDATE_MANIFEST_GENERATOR" ]] || die "Update manifest generator not found or not executable at $UPDATE_MANIFEST_GENERATOR"
 
 if [[ "$SIGNING_MODE" == "developer-id" && "$SKIP_NOTARIZE" -ne 1 ]]; then
   require_cmd xcrun
@@ -344,6 +346,7 @@ BUILD_ARGS=(
 )
 
 if [[ "$SIGNING_MODE" == "developer-id" ]]; then
+  EXPECTED_AUTO_UPDATE="YES"
   CODE_SIGN_FLAGS="--timestamp --options=runtime"
   if [[ -n "$KEYCHAIN_PATH" ]]; then
     CODE_SIGN_FLAGS="${CODE_SIGN_FLAGS} --keychain \"${KEYCHAIN_PATH}\""
@@ -352,14 +355,17 @@ if [[ "$SIGNING_MODE" == "developer-id" ]]; then
     "CODE_SIGN_IDENTITY=${DEVELOPER_ID_APPLICATION}"
     "ENABLE_HARDENED_RUNTIME=YES"
     "OTHER_CODE_SIGN_FLAGS=${CODE_SIGN_FLAGS}"
+    "MACLAUNCHER_AUTO_UPDATE_ENABLED=YES"
   )
   if [[ -n "${APPLE_TEAM_ID:-}" ]]; then
     BUILD_ARGS+=("DEVELOPMENT_TEAM=${APPLE_TEAM_ID}")
   fi
 else
+  EXPECTED_AUTO_UPDATE="NO"
   BUILD_ARGS+=(
     "CODE_SIGN_IDENTITY=-"
     "ENABLE_HARDENED_RUNTIME=NO"
+    "MACLAUNCHER_AUTO_UPDATE_ENABLED=NO"
   )
 fi
 
@@ -381,15 +387,17 @@ fi
 
 ACTUAL_VERSION="$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PLIST")"
 ACTUAL_BUILD="$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP_PLIST")"
+ACTUAL_AUTO_UPDATE="$(/usr/libexec/PlistBuddy -c "Print :MacLauncherAutoUpdateEnabled" "$APP_PLIST")"
 MIN_OS="$(/usr/libexec/PlistBuddy -c "Print :LSMinimumSystemVersion" "$APP_PLIST")"
 
 [[ "$ACTUAL_VERSION" == "$VERSION" ]] || die "CFBundleShortVersionString mismatch: expected '${VERSION}', got '${ACTUAL_VERSION}'"
 [[ "$ACTUAL_BUILD" == "$BUILD_NUMBER" ]] || die "CFBundleVersion mismatch: expected '${BUILD_NUMBER}', got '${ACTUAL_BUILD}'"
+[[ "$ACTUAL_AUTO_UPDATE" == "$EXPECTED_AUTO_UPDATE" ]] || die "MacLauncherAutoUpdateEnabled mismatch: expected '${EXPECTED_AUTO_UPDATE}', got '${ACTUAL_AUTO_UPDATE}'"
 [[ -n "$MIN_OS" ]] || die "LSMinimumSystemVersion missing from built Info.plist"
 
 codesign --verify --deep --strict --verbose=2 "$APP_PATH"
 
-APP_ENTITLEMENTS="$(codesign -d --entitlements - --xml "$APP_PATH" 2>/dev/null || true)"
+APP_ENTITLEMENTS="$(codesign -d --entitlements - --xml "$APP_PATH" 2>/dev/null)"
 if printf '%s' "$APP_ENTITLEMENTS" | grep -Fq "com.apple.security.get-task-allow"; then
   die "release app contains disallowed entitlement com.apple.security.get-task-allow"
 fi
@@ -534,12 +542,21 @@ if [[ "$SIGNING_MODE" == "developer-id" ]]; then
   fi
 fi
 
-echo "==> Writing checksum and release metadata"
+echo "==> Writing checksum, update manifest, and release metadata"
 SHA256="$(shasum -a 256 "$DMG_PATH" | awk '{print $1}')"
 SHA256_FILE="${DMG_PATH}.sha256"
+MANIFEST_NAME="update.json"
+MANIFEST_PATH="${OUTPUT_DIR}/${MANIFEST_NAME}"
 RELEASE_ENV="${OUTPUT_DIR}/release.env"
 
 printf '%s  %s\n' "$SHA256" "$DMG_NAME" > "$SHA256_FILE"
+
+"$UPDATE_MANIFEST_GENERATOR" \
+  --version "$VERSION" \
+  --build-number "$BUILD_NUMBER" \
+  --sha256 "$SHA256" \
+  --min-os "$MIN_OS" \
+  --output "$MANIFEST_PATH"
 
 {
   printf 'VERSION=%s\n' "$VERSION"
@@ -547,6 +564,8 @@ printf '%s  %s\n' "$SHA256" "$DMG_NAME" > "$SHA256_FILE"
   printf 'DMG_NAME=%s\n' "$DMG_NAME"
   printf 'DMG_PATH=%s\n' "$DMG_PATH"
   printf 'SHA256=%s\n' "$SHA256"
+  printf 'MANIFEST_NAME=%s\n' "$MANIFEST_NAME"
+  printf 'MANIFEST_PATH=%s\n' "$MANIFEST_PATH"
 } > "$RELEASE_ENV"
 
 echo "==> Release complete: ${DMG_PATH} (sha256: ${SHA256})"

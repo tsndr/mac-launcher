@@ -46,7 +46,8 @@
 - **Live FSEvents Indexing**: Watches your application directories in real time (150ms debounce) and indexes Xcode bundled utilities (such as Simulator and Instruments) while filtering out `LSBackgroundOnly` daemons and Cryptex duplicates.
 - **Prewarmed Retina Icon Cache**: Renders crisp `@2x` icons asynchronously so results appear without frame drops.
 - **Menu Bar Popover & Stealth Mode**: Runs as a Dock-free accessory app (`LSUIElement`) with custom global shortcut recording, native `SMAppService` Launch at Login, manual reindex, usage history reset, and optional hidden menu bar icon mode.
-- **Zero Dependencies & Private by Design**: Links only Apple system frameworks (`AppKit`, `SwiftUI`, `Carbon`, `CoreServices`, `ServiceManagement`). No network calls, no analytics, no telemetry.
+- **Built-in Verified Updates**: Automatically checks GitHub Releases on launch, daily in the background, and at most once per hour when the menu bar popover is opened. Downloads are verified with SHA-256, Apple Developer ID Team ID pinning, sealed `Info.plist` metadata checks, and Gatekeeper notarization checks before replacing and relaunching. Disabled automatically for local builds and Homebrew Cask installations (which update via `brew upgrade`).
+- **Zero Dependencies & Private by Design**: Links only Apple system frameworks (`AppKit`, `SwiftUI`, `Carbon`, `CoreServices`, `CryptoKit`, `Security`, `ServiceManagement`). No analytics, no telemetry.
 
 ---
 
@@ -129,8 +130,10 @@ make install
 | `make project` | Generate `MacLauncher.xcodeproj` using XcodeGen |
 | `make build` | Build the Debug configuration |
 | `make release` | Build the universal (`arm64` + `x86_64`) Release configuration |
+| `make package` | Build local ad-hoc universal DMG and `update.json` |
 | `make run` | Build Debug and launch `MacLauncher.app` |
 | `make test` | Run the unit test suite (`MacLauncherTests`) |
+| `make test-release` | Run release pipeline contract tests |
 | `make install` | Build Release and install to `/Applications/MacLauncher.app` |
 | `make uninstall` | Remove `/Applications/MacLauncher.app` |
 | `make clean` | Remove `build/` artifacts and generated `.xcodeproj` |
@@ -170,7 +173,7 @@ MacLauncher/
 
 ### Privacy & Local Storage
 
-Mac Launcher never accesses the network. All local data stays on your Mac:
+Mac Launcher collects no analytics or telemetry. Its only network requests are TLS 1.2+ update checks against `github.com/tsndr/mac-launcher/releases/` and GitHub's release-asset hosts in official Developer ID signed builds (disabled for local builds and Homebrew Cask installations). All local data stays on your Mac:
 
 - **Preferences**: Stored in `UserDefaults` (`com.tsndr.MacLauncher`).
 - **Usage & Frecency History**: Stored in `~/Library/Application Support/MacLauncher/usage.json` and can be wiped at any time via **Usage Ranking -> Reset History**.

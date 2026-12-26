@@ -45,7 +45,8 @@ release: $(PROJECT_PBX) ## Build universal Release configuration
 		ARCHS="arm64 x86_64" \
 		ONLY_ACTIVE_ARCH=NO \
 		ENABLE_HARDENED_RUNTIME=NO \
-		CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO
+		CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO \
+		MACLAUNCHER_AUTO_UPDATE_ENABLED=NO
 
 package: ## Build local ad-hoc universal DMG
 	./scripts/release.sh --allow-adhoc --skip-notarize --skip-tests

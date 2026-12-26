@@ -55,9 +55,9 @@ The `Release` workflow (`.github/workflows/release.yml`) automatically:
 
 - Runs unit tests (`make test`) and pipeline contract tests (`./scripts/test-release-pipeline.sh`).
 - Builds a universal (`arm64` + `x86_64`) Release app with Hardened Runtime, signs, notarizes, staples, and verifies `MacLauncher.app` (`spctl`), then packages `MacLauncher-X.Y.Z.dmg`, signs and notarizes the DMG, staples its ticket, and verifies Gatekeeper assessment (`spctl`).
-- Renders and syntax-checks `mac-launcher.rb`.
-- Uploads `MacLauncher-X.Y.Z.dmg`, `MacLauncher-X.Y.Z.dmg.sha256`, and `mac-launcher.rb` as workflow artifacts.
-- Publishes the GitHub Release `vX.Y.Z` with generated release notes and attached DMG and SHA-256 checksum.
+- Generates `update.json` (used by the built-in auto-updater via `releases/latest/download/update.json`) and renders/syntax-checks `mac-launcher.rb`.
+- Uploads `MacLauncher-X.Y.Z.dmg`, `MacLauncher-X.Y.Z.dmg.sha256`, `update.json`, and `mac-launcher.rb` as workflow artifacts.
+- Publishes the GitHub Release `vX.Y.Z` with generated release notes and attached DMG, SHA-256 checksum, and `update.json`.
 - Runs `bump-homebrew-cask` if `HOMEBREW_GITHUB_API_TOKEN` is set and the cask already exists in `Homebrew/homebrew-cask`.
 
 ### Manual dry run (`workflow_dispatch`)

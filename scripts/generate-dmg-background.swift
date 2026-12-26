@@ -7,7 +7,6 @@ import UniformTypeIdentifiers
 
 let canvasWidthPt: CGFloat = 600
 let canvasHeightPt: CGFloat = 400
-let topBarHeightPt: CGFloat = 24
 let defaultIconCenterYFromTopPt: CGFloat = 228
 let defaultLabelOffsetFromIconYPt: CGFloat = 74.5
 let defaultLeftIconCenterXPt: CGFloat = 165
@@ -151,6 +150,14 @@ func color(_ red: CGFloat, _ green: CGFloat, _ blue: CGFloat, _ alpha: CGFloat =
     )!
 }
 
+func cgY(fromTop topY: CGFloat) -> CGFloat {
+    canvasHeightPt - topY
+}
+
+func cgRect(x: CGFloat, topY: CGFloat, width: CGFloat, height: CGFloat) -> CGRect {
+    CGRect(x: x, y: canvasHeightPt - topY - height, width: width, height: height)
+}
+
 func makeSystemFont(size: CGFloat, weight: CGFloat) -> CTFont {
     let base = CTFontCreateUIFontForLanguage(.system, size, nil)!
     let baseDesc = CTFontCopyFontDescriptor(base)
@@ -160,15 +167,13 @@ func makeSystemFont(size: CGFloat, weight: CGFloat) -> CTFont {
     return CTFontCreateWithFontDescriptor(desc, size, nil)
 }
 
-func drawCenteredText(
-    in ctx: CGContext,
+func makeTextLine(
     text: String,
     fontSize: CGFloat,
     weight: CGFloat,
     textColor: CGColor,
-    kern: CGFloat,
-    topOffset: CGFloat
-) {
+    kern: CGFloat
+) -> (line: CTLine, width: CGFloat, capHeight: CGFloat, ascent: CGFloat, descent: CGFloat) {
     let font = makeSystemFont(size: fontSize, weight: weight)
     let attrs: [NSAttributedString.Key: Any] = [
         NSAttributedString.Key(kCTFontAttributeName as String): font,
@@ -177,19 +182,38 @@ func drawCenteredText(
     ]
     let attrString = NSAttributedString(string: text, attributes: attrs)
     let line = CTLineCreateWithAttributedString(attrString)
-
     var ascent: CGFloat = 0
     var descent: CGFloat = 0
     var leading: CGFloat = 0
     let width = CGFloat(CTLineGetTypographicBounds(line, &ascent, &descent, &leading))
+    let capHeight = CTFontGetCapHeight(font)
+    return (line, width, capHeight, ascent, descent)
+}
+
+func drawCenteredText(
+    in ctx: CGContext,
+    text: String,
+    fontSize: CGFloat,
+    weight: CGFloat,
+    textColor: CGColor,
+    kern: CGFloat,
+    centerYFromTop: CGFloat
+) {
+    let measured = makeTextLine(
+        text: text,
+        fontSize: fontSize,
+        weight: weight,
+        textColor: textColor,
+        kern: kern
+    )
 
     ctx.saveGState()
     ctx.textMatrix = .identity
     ctx.textPosition = CGPoint(
-        x: (canvasWidthPt - width) / 2.0,
-        y: canvasHeightPt - topOffset - ascent
+        x: (canvasWidthPt - measured.width) / 2.0,
+        y: cgY(fromTop: centerYFromTop) - measured.capHeight / 2.0
     )
-    CTLineDraw(line, ctx)
+    CTLineDraw(measured.line, ctx)
     ctx.restoreGState()
 }
 
@@ -216,156 +240,308 @@ func drawRadialGlow(
     )
 }
 
-func makeContinuousTopRoundedPath(in rect: CGRect, topRadius: CGFloat) -> CGPath {
-    let r = min(topRadius, rect.width / 2, rect.height / 2)
-    let path = CGMutablePath()
-    let minX = rect.minX
-    let maxX = rect.maxX
-    let minY = rect.minY
-    let maxY = rect.maxY
-
-    // Standard CoreGraphics bottom-left origin: maxY is the visual top.
-    path.move(to: CGPoint(x: minX, y: minY))
-    path.addLine(to: CGPoint(x: maxX, y: minY))
-    path.addLine(to: CGPoint(x: maxX, y: maxY - r * 1.52))
-    path.addCurve(
-        to: CGPoint(x: maxX - r * 0.56, y: maxY - r * 0.16),
-        control1: CGPoint(x: maxX, y: maxY - r * 0.72),
-        control2: CGPoint(x: maxX - r * 0.14, y: maxY - r * 0.34)
+func drawEllipticalGlow(
+    in ctx: CGContext,
+    center: CGPoint,
+    radiusX: CGFloat,
+    radiusY: CGFloat,
+    angleDegrees: CGFloat,
+    innerColor: CGColor,
+    outerColor: CGColor
+) {
+    ctx.saveGState()
+    ctx.translateBy(x: center.x, y: center.y)
+    ctx.rotate(by: angleDegrees * .pi / 180.0)
+    ctx.scaleBy(x: radiusX, y: radiusY)
+    drawRadialGlow(
+        in: ctx,
+        center: .zero,
+        radius: 1.0,
+        innerColor: innerColor,
+        outerColor: outerColor
     )
-    path.addCurve(
-        to: CGPoint(x: maxX - r * 1.52, y: maxY),
-        control1: CGPoint(x: maxX - r * 0.84, y: maxY - r * 0.04),
-        control2: CGPoint(x: maxX - r * 1.12, y: maxY)
-    )
-    path.addLine(to: CGPoint(x: minX + r * 1.52, y: maxY))
-    path.addCurve(
-        to: CGPoint(x: minX + r * 0.56, y: maxY - r * 0.16),
-        control1: CGPoint(x: minX + r * 1.12, y: maxY),
-        control2: CGPoint(x: minX + r * 0.84, y: maxY - r * 0.04)
-    )
-    path.addCurve(
-        to: CGPoint(x: minX, y: maxY - r * 1.52),
-        control1: CGPoint(x: minX + r * 0.14, y: maxY - r * 0.34),
-        control2: CGPoint(x: minX, y: maxY - r * 0.72)
-    )
-    path.closeSubpath()
-    return path
+    ctx.restoreGState()
 }
 
-func drawMenuBarIcons(in ctx: CGContext, width: CGFloat, canvasHeight: CGFloat, barHeight: CGFloat) {
-    let centerY = canvasHeight - barHeight / 2.0
+func drawTahoeBackdrop(in ctx: CGContext) {
+    if let baseGradient = CGGradient(
+        colorsSpace: sRGBSpace,
+        colors: [
+            color(8, 14, 30, 1.0),
+            color(16, 39, 86, 1.0),
+            color(24, 52, 114, 1.0),
+            color(18, 28, 72, 1.0),
+        ] as CFArray,
+        locations: [0.0, 0.36, 0.70, 1.0]
+    ) {
+        ctx.drawLinearGradient(
+            baseGradient,
+            start: CGPoint(x: 0, y: 0),
+            end: CGPoint(x: canvasWidthPt, y: canvasHeightPt),
+            options: []
+        )
+    }
+
+    // Layered Tahoe-inspired sapphire, azure, and indigo light washes.
+    drawEllipticalGlow(
+        in: ctx,
+        center: CGPoint(x: 135, y: cgY(fromTop: 105)),
+        radiusX: 310,
+        radiusY: 190,
+        angleDegrees: -18,
+        innerColor: color(24, 122, 245, 0.42),
+        outerColor: color(24, 122, 245, 0.0)
+    )
+    drawEllipticalGlow(
+        in: ctx,
+        center: CGPoint(x: 490, y: cgY(fromTop: 120)),
+        radiusX: 280,
+        radiusY: 210,
+        angleDegrees: 22,
+        innerColor: color(76, 86, 224, 0.38),
+        outerColor: color(76, 86, 224, 0.0)
+    )
+    drawEllipticalGlow(
+        in: ctx,
+        center: CGPoint(x: 310, y: cgY(fromTop: 225)),
+        radiusX: 340,
+        radiusY: 145,
+        angleDegrees: -12,
+        innerColor: color(56, 189, 248, 0.24),
+        outerColor: color(56, 189, 248, 0.0)
+    )
+    drawEllipticalGlow(
+        in: ctx,
+        center: CGPoint(x: 120, y: cgY(fromTop: 345)),
+        radiusX: 270,
+        radiusY: 150,
+        angleDegrees: 14,
+        innerColor: color(14, 62, 152, 0.36),
+        outerColor: color(14, 62, 152, 0.0)
+    )
+    drawEllipticalGlow(
+        in: ctx,
+        center: CGPoint(x: 495, y: cgY(fromTop: 350)),
+        radiusX: 250,
+        radiusY: 150,
+        angleDegrees: -15,
+        innerColor: color(6, 12, 28, 0.55),
+        outerColor: color(6, 12, 28, 0.0)
+    )
+
+    // Soft diagonal sheen echoing macOS Tahoe wallpapers without hard edges.
+    drawEllipticalGlow(
+        in: ctx,
+        center: CGPoint(x: 300, y: cgY(fromTop: 235)),
+        radiusX: 420,
+        radiusY: 95,
+        angleDegrees: 16,
+        innerColor: color(90, 200, 250, 0.14),
+        outerColor: color(90, 200, 250, 0.0)
+    )
+    drawEllipticalGlow(
+        in: ctx,
+        center: CGPoint(x: 420, y: cgY(fromTop: 185)),
+        radiusX: 340,
+        radiusY: 85,
+        angleDegrees: 16,
+        innerColor: color(99, 102, 241, 0.12),
+        outerColor: color(99, 102, 241, 0.0)
+    )
+
+    // Gentle bottom vignette for crisp framing.
+    if let vignette = CGGradient(
+        colorsSpace: sRGBSpace,
+        colors: [
+            color(4, 8, 20, 0.0),
+            color(4, 8, 20, 0.42),
+        ] as CFArray,
+        locations: [0.0, 1.0]
+    ) {
+        ctx.drawLinearGradient(
+            vignette,
+            start: CGPoint(x: 0, y: cgY(fromTop: 280)),
+            end: CGPoint(x: 0, y: 0),
+            options: []
+        )
+    }
+}
+
+func drawMagnifyingGlass(in ctx: CGContext, centerX: CGFloat, centerY: CGFloat, strokeColor: CGColor) {
+    let radius: CGFloat = 6.8
+    let lensCenter = CGPoint(x: centerX - 1.4, y: centerY + 1.4)
+    let handleStartOffset = radius * 0.7071
+    let handleLength: CGFloat = 5.2
 
     ctx.saveGState()
-
-    let leftPills: [(x: CGFloat, w: CGFloat, h: CGFloat, alpha: CGFloat)] = [
-        (18, 34, 4.8, 0.84),
-        (61, 23, 4.0, 0.44),
-        (93, 19, 4.0, 0.44),
-    ]
-    for pill in leftPills {
-        let rect = CGRect(x: pill.x, y: centerY - pill.h / 2.0, width: pill.w, height: pill.h)
-        let path = CGPath(roundedRect: rect, cornerWidth: pill.h / 2.0, cornerHeight: pill.h / 2.0, transform: nil)
-        ctx.setFillColor(color(255, 255, 255, pill.alpha))
-        ctx.addPath(path)
-        ctx.fillPath()
-    }
-
-    let rightMargin: CGFloat = 18
-
-    // Control Center (two stacked toggle pills).
-    let ccWidth: CGFloat = 13.0
-    let ccPillHeight: CGFloat = 4.6
-    let ccGap: CGFloat = 1.6
-    let ccX = width - rightMargin - ccWidth
-    let ccTopY = centerY + ccGap / 2.0
-    let ccBottomY = centerY - ccGap / 2.0 - ccPillHeight
-    let ccKnobRadius: CGFloat = 1.85
-
-    for trackY in [ccTopY, ccBottomY] {
-        let trackRect = CGRect(x: ccX, y: trackY, width: ccWidth, height: ccPillHeight)
-        let trackPath = CGPath(roundedRect: trackRect, cornerWidth: ccPillHeight / 2.0, cornerHeight: ccPillHeight / 2.0, transform: nil)
-        ctx.setFillColor(color(255, 255, 255, 0.34))
-        ctx.addPath(trackPath)
-        ctx.fillPath()
-    }
-    ctx.setFillColor(color(255, 255, 255, 0.90))
-    let topKnobCenter = CGPoint(x: ccX + ccPillHeight / 2.0, y: ccTopY + ccPillHeight / 2.0)
-    ctx.fillEllipse(in: CGRect(
-        x: topKnobCenter.x - ccKnobRadius,
-        y: topKnobCenter.y - ccKnobRadius,
-        width: ccKnobRadius * 2,
-        height: ccKnobRadius * 2
-    ))
-    let bottomKnobCenter = CGPoint(x: ccX + ccWidth - ccPillHeight / 2.0, y: ccBottomY + ccPillHeight / 2.0)
-    ctx.fillEllipse(in: CGRect(
-        x: bottomKnobCenter.x - ccKnobRadius,
-        y: bottomKnobCenter.y - ccKnobRadius,
-        width: ccKnobRadius * 2,
-        height: ccKnobRadius * 2
-    ))
-
-    // Wi-Fi (two concentric arcs and base dot).
-    let wifiCenterX = ccX - 15.5
-    let wifiBaseY = centerY - 3.9
-    let dotRadius: CGFloat = 1.45
-    ctx.setFillColor(color(255, 255, 255, 0.90))
-    ctx.fillEllipse(in: CGRect(
-        x: wifiCenterX - dotRadius,
-        y: wifiBaseY - dotRadius,
-        width: dotRadius * 2,
-        height: dotRadius * 2
-    ))
-
-    ctx.setStrokeColor(color(255, 255, 255, 0.86))
-    ctx.setLineWidth(1.65)
+    ctx.setStrokeColor(strokeColor)
+    ctx.setLineWidth(2.05)
     ctx.setLineCap(.round)
-    for (radius, halfSpanDeg) in [(4.8 as CGFloat, 44.0 as CGFloat), (8.2 as CGFloat, 44.0 as CGFloat)] {
-        let startAngle = (90.0 - halfSpanDeg) * .pi / 180.0
-        let endAngle = (90.0 + halfSpanDeg) * .pi / 180.0
-        ctx.addArc(
-            center: CGPoint(x: wifiCenterX, y: wifiBaseY),
-            radius: radius,
-            startAngle: startAngle,
-            endAngle: endAngle,
-            clockwise: false
-        )
-        ctx.strokePath()
-    }
+    ctx.setLineJoin(.round)
 
-    // Battery (rounded outline, charge fill, terminal nub).
-    let batteryWidth: CGFloat = 18.5
-    let batteryHeight: CGFloat = 10.0
-    let nubWidth: CGFloat = 1.6
-    let nubHeight: CGFloat = 4.0
-    let nubGap: CGFloat = 1.2
-    let batteryX = wifiCenterX - 16.5 - nubWidth - nubGap - batteryWidth
-    let batteryY = centerY - batteryHeight / 2.0
+    ctx.strokeEllipse(in: CGRect(
+        x: lensCenter.x - radius,
+        y: lensCenter.y - radius,
+        width: radius * 2.0,
+        height: radius * 2.0
+    ))
 
-    let batteryBody = CGRect(x: batteryX, y: batteryY, width: batteryWidth, height: batteryHeight)
-    let batteryPath = CGPath(roundedRect: batteryBody, cornerWidth: 2.6, cornerHeight: 2.6, transform: nil)
-    ctx.setStrokeColor(color(255, 255, 255, 0.64))
-    ctx.setLineWidth(1.4)
-    ctx.addPath(batteryPath)
+    ctx.move(to: CGPoint(x: lensCenter.x + handleStartOffset, y: lensCenter.y - handleStartOffset))
+    ctx.addLine(to: CGPoint(
+        x: lensCenter.x + handleStartOffset + handleLength * 0.7071,
+        y: lensCenter.y - handleStartOffset - handleLength * 0.7071
+    ))
+    ctx.strokePath()
+    ctx.restoreGState()
+}
+
+func drawShortcutPill(in ctx: CGContext, rightEdgeX: CGFloat, centerY: CGFloat, text: String) {
+    let measured = makeTextLine(
+        text: text,
+        fontSize: 11.5,
+        weight: 0.23,
+        textColor: color(220, 234, 255, 0.80),
+        kern: 0.1
+    )
+
+    let paddingX: CGFloat = 10.5
+    let pillHeight: CGFloat = 24.0
+    let pillWidth = measured.width + paddingX * 2.0
+    let rect = CGRect(
+        x: rightEdgeX - pillWidth,
+        y: centerY - pillHeight / 2.0,
+        width: pillWidth,
+        height: pillHeight
+    )
+    let path = CGPath(roundedRect: rect, cornerWidth: pillHeight / 2.0, cornerHeight: pillHeight / 2.0, transform: nil)
+
+    ctx.saveGState()
+    ctx.addPath(path)
+    ctx.setFillColor(color(255, 255, 255, 0.08))
+    ctx.fillPath()
+
+    let insetRect = rect.insetBy(dx: 0.5, dy: 0.5)
+    let borderPath = CGPath(
+        roundedRect: insetRect,
+        cornerWidth: insetRect.height / 2.0,
+        cornerHeight: insetRect.height / 2.0,
+        transform: nil
+    )
+    ctx.addPath(borderPath)
+    ctx.setStrokeColor(color(255, 255, 255, 0.18))
+    ctx.setLineWidth(0.75)
     ctx.strokePath()
 
-    let fillRect = CGRect(x: batteryX + 2.5, y: centerY - 2.6, width: 12.6, height: 5.2)
-    let fillPath = CGPath(roundedRect: fillRect, cornerWidth: 1.2, cornerHeight: 1.2, transform: nil)
-    ctx.setFillColor(color(255, 255, 255, 0.90))
-    ctx.addPath(fillPath)
-    ctx.fillPath()
-
-    let nubRect = CGRect(
-        x: batteryX + batteryWidth + nubGap,
-        y: centerY - nubHeight / 2.0,
-        width: nubWidth,
-        height: nubHeight
+    ctx.textMatrix = .identity
+    ctx.textPosition = CGPoint(
+        x: rect.minX + paddingX,
+        y: centerY - measured.capHeight / 2.0
     )
-    let nubPath = CGPath(roundedRect: nubRect, cornerWidth: nubWidth / 2.0, cornerHeight: nubWidth / 2.0, transform: nil)
-    ctx.setFillColor(color(255, 255, 255, 0.54))
-    ctx.addPath(nubPath)
-    ctx.fillPath()
+    CTLineDraw(measured.line, ctx)
+    ctx.restoreGState()
+}
 
+func drawLiquidGlassPanel(in ctx: CGContext, panelRect: CGRect, cornerRadius: CGFloat) {
+    let panelPath = CGPath(
+        roundedRect: panelRect,
+        cornerWidth: cornerRadius,
+        cornerHeight: cornerRadius,
+        transform: nil
+    )
+
+    // Floating elevation shadow rendered via transparency layer so translucent fill composites cleanly.
+    ctx.saveGState()
+    ctx.setShadow(offset: CGSize(width: 0, height: -12), blur: 32, color: color(2, 6, 18, 0.56))
+    ctx.beginTransparencyLayer(auxiliaryInfo: nil)
+
+    ctx.saveGState()
+    ctx.addPath(panelPath)
+    ctx.clip()
+
+    if let glassFill = CGGradient(
+        colorsSpace: sRGBSpace,
+        colors: [
+            color(42, 66, 108, 0.54),
+            color(25, 42, 76, 0.52),
+            color(18, 31, 58, 0.60),
+        ] as CFArray,
+        locations: [0.0, 0.52, 1.0]
+    ) {
+        ctx.drawLinearGradient(
+            glassFill,
+            start: CGPoint(x: panelRect.midX, y: panelRect.maxY),
+            end: CGPoint(x: panelRect.midX, y: panelRect.minY),
+            options: []
+        )
+    }
+
+    // Soft specular sheen across top of glass surface.
+    if let topSheen = CGGradient(
+        colorsSpace: sRGBSpace,
+        colors: [
+            color(220, 238, 255, 0.14),
+            color(180, 215, 255, 0.04),
+            color(180, 215, 255, 0.0),
+        ] as CFArray,
+        locations: [0.0, 0.35, 1.0]
+    ) {
+        ctx.drawLinearGradient(
+            topSheen,
+            start: CGPoint(x: panelRect.midX, y: panelRect.maxY),
+            end: CGPoint(x: panelRect.midX, y: panelRect.maxY - 64),
+            options: []
+        )
+    }
+
+    // Subtle radial luminosity inside the panel so both icons have crisp contrast.
+    drawEllipticalGlow(
+        in: ctx,
+        center: CGPoint(x: panelRect.midX, y: panelRect.minY + panelRect.height * 0.42),
+        radiusX: panelRect.width * 0.46,
+        radiusY: panelRect.height * 0.38,
+        angleDegrees: 0,
+        innerColor: color(90, 175, 255, 0.12),
+        outerColor: color(90, 175, 255, 0.0)
+    )
+
+    ctx.restoreGState()
+    ctx.endTransparencyLayer()
+    ctx.restoreGState()
+
+    // Crisp Liquid Glass outer hairline rim with top-lit specular gradient.
+    let insetRect = panelRect.insetBy(dx: 0.5, dy: 0.5)
+    let rimPath = CGPath(
+        roundedRect: insetRect,
+        cornerWidth: cornerRadius - 0.5,
+        cornerHeight: cornerRadius - 0.5,
+        transform: nil
+    )
+    let strokedRim = rimPath.copy(
+        strokingWithWidth: 1.0,
+        lineCap: .butt,
+        lineJoin: .miter,
+        miterLimit: 4
+    )
+
+    ctx.saveGState()
+    ctx.addPath(strokedRim)
+    ctx.clip()
+    if let rimGradient = CGGradient(
+        colorsSpace: sRGBSpace,
+        colors: [
+            color(255, 255, 255, 0.36),
+            color(196, 224, 255, 0.16),
+            color(255, 255, 255, 0.12),
+        ] as CFArray,
+        locations: [0.0, 0.45, 1.0]
+    ) {
+        ctx.drawLinearGradient(
+            rimGradient,
+            start: CGPoint(x: panelRect.midX, y: panelRect.maxY),
+            end: CGPoint(x: panelRect.midX, y: panelRect.minY),
+            options: []
+        )
+    }
     ctx.restoreGState()
 }
 
@@ -373,7 +549,7 @@ func drawLabelPill(
     in ctx: CGContext,
     centerX: CGFloat,
     centerY: CGFloat,
-    width: CGFloat = 114,
+    width: CGFloat = 128,
     height: CGFloat = 22
 ) {
     let rect = CGRect(
@@ -387,7 +563,7 @@ func drawLabelPill(
 
     // Render shadow via a transparency layer so the frosted pill fill is only composited once.
     ctx.saveGState()
-    ctx.setShadow(offset: CGSize(width: 0, height: -2), blur: 10, color: color(0, 0, 0, 0.34))
+    ctx.setShadow(offset: CGSize(width: 0, height: -2), blur: 10, color: color(2, 8, 22, 0.36))
     ctx.beginTransparencyLayer(auxiliaryInfo: nil)
 
     ctx.saveGState()
@@ -396,8 +572,8 @@ func drawLabelPill(
     if let pillGradient = CGGradient(
         colorsSpace: sRGBSpace,
         colors: [
-            color(228, 232, 246, 0.78),
-            color(202, 208, 228, 0.70),
+            color(234, 242, 254, 0.86),
+            color(208, 222, 244, 0.78),
         ] as CFArray,
         locations: [0.0, 1.0]
     ) {
@@ -417,12 +593,67 @@ func drawLabelPill(
         cornerHeight: insetRect.height / 2.0,
         transform: nil
     )
-    ctx.setStrokeColor(color(255, 255, 255, 0.36))
-    ctx.setLineWidth(1.0)
+    ctx.setStrokeColor(color(255, 255, 255, 0.50))
+    ctx.setLineWidth(0.9)
     ctx.addPath(borderPath)
     ctx.strokePath()
 
     ctx.endTransparencyLayer()
+    ctx.restoreGState()
+}
+
+func drawInstallArrow(in ctx: CGContext, centerX: CGFloat, centerY: CGFloat) {
+    let shaftStartX = centerX - 31
+    let shaftEndX = centerX + 29
+    let headSize: CGFloat = 10.5
+
+    drawRadialGlow(
+        in: ctx,
+        center: CGPoint(x: centerX + 2, y: centerY),
+        radius: 58,
+        innerColor: color(56, 189, 248, 0.11),
+        outerColor: color(56, 189, 248, 0.0)
+    )
+
+    ctx.saveGState()
+    let shaftPath = CGMutablePath()
+    shaftPath.move(to: CGPoint(x: shaftStartX, y: centerY))
+    shaftPath.addLine(to: CGPoint(x: shaftEndX - 1.8, y: centerY))
+    let strokedShaft = shaftPath.copy(
+        strokingWithWidth: 2.6,
+        lineCap: .round,
+        lineJoin: .round,
+        miterLimit: 4
+    )
+    ctx.addPath(strokedShaft)
+    ctx.clip()
+    if let arrowGradient = CGGradient(
+        colorsSpace: sRGBSpace,
+        colors: [
+            color(90, 200, 250, 0.18),
+            color(178, 226, 255, 0.72),
+            color(245, 250, 255, 0.94),
+        ] as CFArray,
+        locations: [0.0, 0.6, 1.0]
+    ) {
+        ctx.drawLinearGradient(
+            arrowGradient,
+            start: CGPoint(x: shaftStartX, y: centerY),
+            end: CGPoint(x: shaftEndX, y: centerY),
+            options: []
+        )
+    }
+    ctx.restoreGState()
+
+    ctx.saveGState()
+    ctx.setStrokeColor(color(242, 248, 255, 0.92))
+    ctx.setLineWidth(2.6)
+    ctx.setLineCap(.round)
+    ctx.setLineJoin(.round)
+    ctx.move(to: CGPoint(x: shaftEndX - headSize, y: centerY + headSize * 0.80))
+    ctx.addLine(to: CGPoint(x: shaftEndX, y: centerY))
+    ctx.addLine(to: CGPoint(x: shaftEndX - headSize, y: centerY - headSize * 0.80))
+    ctx.strokePath()
     ctx.restoreGState()
 }
 
@@ -448,245 +679,107 @@ func renderBackground(scale: CGFloat, layout: LayoutConfig) throws -> CGImage {
     ctx.setAllowsFontSmoothing(true)
     ctx.setShouldSmoothFonts(true)
 
-    let fullRect = CGRect(x: 0, y: 0, width: canvasWidthPt, height: canvasHeightPt)
+    drawTahoeBackdrop(in: ctx)
 
-    ctx.setFillColor(color(0, 0, 0, 1))
-    ctx.fill(fullRect)
+    // Floating Liquid Glass panel mirroring Mac Launcher's own NSPanel chrome.
+    let panelRect = cgRect(x: 36, topY: 28, width: 528, height: 344)
+    let panelCornerRadius: CGFloat = 24
+    drawLiquidGlassPanel(in: ctx, panelRect: panelRect, cornerRadius: panelCornerRadius)
 
-    let topBarHeight = topBarHeightPt
-    let innerRect = CGRect(x: 0, y: 0, width: canvasWidthPt, height: canvasHeightPt - topBarHeight)
-    let innerPath = makeContinuousTopRoundedPath(in: innerRect, topRadius: 16.3)
+    // Search bar header inside the Liquid Glass panel.
+    let searchBarHeight: CGFloat = 62
+    let searchBarCenterY = cgY(fromTop: 28 + searchBarHeight / 2.0)
 
+    drawMagnifyingGlass(
+        in: ctx,
+        centerX: panelRect.minX + 28,
+        centerY: searchBarCenterY + 0.5,
+        strokeColor: color(220, 234, 255, 0.78)
+    )
+
+    let titleMeasured = makeTextLine(
+        text: "Mac Launcher",
+        fontSize: 22,
+        weight: 0.22,
+        textColor: color(246, 249, 255, 0.98),
+        kern: -0.35
+    )
+    let titleX = panelRect.minX + 50
+    let titleBaselineY = searchBarCenterY - titleMeasured.capHeight / 2.0 - 0.5
     ctx.saveGState()
-    ctx.addPath(innerPath)
-    ctx.clip()
-
-    if let baseGradient = CGGradient(
-        colorsSpace: sRGBSpace,
-        colors: [
-            color(10, 11, 17, 1),
-            color(13, 15, 24, 1),
-            color(11, 12, 19, 1),
-        ] as CFArray,
-        locations: [0.0, 0.55, 1.0]
-    ) {
-        ctx.drawLinearGradient(
-            baseGradient,
-            start: CGPoint(x: 0, y: canvasHeightPt),
-            end: CGPoint(x: canvasWidthPt, y: 0),
-            options: []
-        )
-    }
-
-    drawRadialGlow(
-        in: ctx,
-        center: CGPoint(x: 155, y: canvasHeightPt - 150),
-        radius: 260,
-        innerColor: color(99, 102, 241, 0.24),
-        outerColor: color(99, 102, 241, 0.0)
-    )
-    drawRadialGlow(
-        in: ctx,
-        center: CGPoint(x: 455, y: canvasHeightPt - 270),
-        radius: 240,
-        innerColor: color(251, 113, 133, 0.16),
-        outerColor: color(251, 113, 133, 0.0)
-    )
-    drawRadialGlow(
-        in: ctx,
-        center: CGPoint(x: 445, y: canvasHeightPt - 110),
-        radius: 210,
-        innerColor: color(56, 189, 248, 0.13),
-        outerColor: color(56, 189, 248, 0.0)
-    )
-
-    ctx.saveGState()
-    let wave1 = CGMutablePath()
-    wave1.move(to: CGPoint(x: -40, y: 65))
-    wave1.addCurve(
-        to: CGPoint(x: 640, y: 245),
-        control1: CGPoint(x: 170, y: 195),
-        control2: CGPoint(x: 410, y: 125)
-    )
-    wave1.addLine(to: CGPoint(x: 640, y: -40))
-    wave1.addLine(to: CGPoint(x: -40, y: -40))
-    wave1.closeSubpath()
-    ctx.addPath(wave1)
-    ctx.clip()
-    if let waveGradient1 = CGGradient(
-        colorsSpace: sRGBSpace,
-        colors: [
-            color(129, 140, 248, 0.10),
-            color(168, 85, 247, 0.05),
-            color(251, 113, 133, 0.08),
-        ] as CFArray,
-        locations: [0.0, 0.5, 1.0]
-    ) {
-        ctx.drawLinearGradient(
-            waveGradient1,
-            start: CGPoint(x: 0, y: 250),
-            end: CGPoint(x: 600, y: 0),
-            options: []
-        )
-    }
+    ctx.textMatrix = .identity
+    ctx.textPosition = CGPoint(x: titleX, y: titleBaselineY)
+    CTLineDraw(titleMeasured.line, ctx)
     ctx.restoreGState()
 
-    ctx.saveGState()
-    let wave2 = CGMutablePath()
-    wave2.move(to: CGPoint(x: -40, y: 150))
-    wave2.addCurve(
-        to: CGPoint(x: 640, y: 55),
-        control1: CGPoint(x: 190, y: 20),
-        control2: CGPoint(x: 420, y: 170)
+    // Signature Apple Blue search caret beside the app title.
+    let caretX = titleX + titleMeasured.width + 2.5
+    let caretHeight: CGFloat = 22.0
+    let caretCenterY = titleBaselineY + titleMeasured.capHeight / 2.0
+    let caretRect = CGRect(
+        x: caretX,
+        y: caretCenterY - caretHeight / 2.0,
+        width: 2.0,
+        height: caretHeight
     )
-    wave2.addLine(to: CGPoint(x: 640, y: -40))
-    wave2.addLine(to: CGPoint(x: -40, y: -40))
-    wave2.closeSubpath()
-    ctx.addPath(wave2)
-    ctx.clip()
-    if let waveGradient2 = CGGradient(
-        colorsSpace: sRGBSpace,
-        colors: [
-            color(251, 146, 60, 0.08),
-            color(99, 102, 241, 0.06),
-            color(56, 189, 248, 0.06),
-        ] as CFArray,
-        locations: [0.0, 0.55, 1.0]
-    ) {
-        ctx.drawLinearGradient(
-            waveGradient2,
-            start: CGPoint(x: 0, y: 180),
-            end: CGPoint(x: 600, y: 0),
-            options: []
-        )
-    }
+    let caretPath = CGPath(roundedRect: caretRect, cornerWidth: 1.0, cornerHeight: 1.0, transform: nil)
+    ctx.saveGState()
+    ctx.setShadow(offset: .zero, blur: 6, color: color(10, 132, 255, 0.65))
+    ctx.setFillColor(color(56, 174, 255, 0.96))
+    ctx.addPath(caretPath)
+    ctx.fillPath()
     ctx.restoreGState()
 
-    let iconCenterY = canvasHeightPt - layout.iconCenterYFromTopPt
+    drawShortcutPill(
+        in: ctx,
+        rightEdgeX: panelRect.maxX - 18,
+        centerY: searchBarCenterY,
+        text: "⌥ Space"
+    )
+
+    // Hairline search bar divider clipped to panel width.
+    let dividerY = cgY(fromTop: 28 + searchBarHeight)
+    ctx.saveGState()
+    ctx.setFillColor(color(255, 255, 255, 0.14))
+    ctx.fill(CGRect(x: panelRect.minX + 1.0, y: dividerY, width: panelRect.width - 2.0, height: 1.0))
+    ctx.restoreGState()
+
+    // Pure CoreText rendering keeps the script headless-safe without AppKit.
+    drawCenteredText(
+        in: ctx,
+        text: "Drag Mac Launcher to Applications to install",
+        fontSize: 13.5,
+        weight: 0.23,
+        textColor: color(218, 232, 252, 0.88),
+        kern: -0.1,
+        centerYFromTop: 122
+    )
+
+    let iconCenterY = cgY(fromTop: layout.iconCenterYFromTopPt)
+
+    // Balanced luminous lift behind icons so the dark MacLauncher icon and blue Applications folder both stand out.
     drawRadialGlow(
         in: ctx,
         center: CGPoint(x: layout.leftIconCenterXPt, y: iconCenterY),
-        radius: 86,
-        innerColor: color(129, 140, 248, 0.13),
-        outerColor: color(129, 140, 248, 0.0)
+        radius: 96,
+        innerColor: color(118, 192, 255, 0.20),
+        outerColor: color(118, 192, 255, 0.0)
     )
     drawRadialGlow(
         in: ctx,
         center: CGPoint(x: layout.rightIconCenterXPt, y: iconCenterY),
-        radius: 86,
-        innerColor: color(148, 163, 184, 0.10),
-        outerColor: color(148, 163, 184, 0.0)
-    )
-
-    // Subtle frosted light pills behind Finder's forced-black icon labels.
-    let labelCenterY = canvasHeightPt - layout.labelCenterYFromTopPt
-    drawLabelPill(in: ctx, centerX: layout.leftIconCenterXPt, centerY: labelCenterY)
-    drawLabelPill(in: ctx, centerX: layout.rightIconCenterXPt, centerY: labelCenterY)
-
-    ctx.saveGState()
-    let strokedTopEdge = innerPath.copy(
-        strokingWithWidth: 1.0,
-        lineCap: .butt,
-        lineJoin: .miter,
-        miterLimit: 4
-    )
-    ctx.addPath(strokedTopEdge)
-    ctx.clip()
-    if let highlightGradient = CGGradient(
-        colorsSpace: sRGBSpace,
-        colors: [
-            color(255, 255, 255, 0.16),
-            color(255, 255, 255, 0.05),
-            color(255, 255, 255, 0.0),
-        ] as CFArray,
-        locations: [0.0, 0.4, 1.0]
-    ) {
-        ctx.drawLinearGradient(
-            highlightGradient,
-            start: CGPoint(x: 0, y: innerRect.maxY),
-            end: CGPoint(x: 0, y: innerRect.maxY - 72),
-            options: []
-        )
-    }
-    ctx.restoreGState()
-
-    ctx.restoreGState()
-
-    drawMenuBarIcons(in: ctx, width: canvasWidthPt, canvasHeight: canvasHeightPt, barHeight: topBarHeight)
-
-    // Pure CoreText rendering so the script stays 100% headless-safe without AppKit.
-    drawCenteredText(
-        in: ctx,
-        text: "Mac Launcher",
-        fontSize: 30,
-        weight: 0.4,
-        textColor: CGColor(colorSpace: sRGBSpace, components: [0.96, 0.965, 0.98, 1.0])!,
-        kern: -0.7,
-        topOffset: 54
-    )
-    drawCenteredText(
-        in: ctx,
-        text: "Drag Mac Launcher to Applications to install",
-        fontSize: 13,
-        weight: 0.23,
-        textColor: CGColor(colorSpace: sRGBSpace, components: [0.72, 0.74, 0.81, 0.88])!,
-        kern: -0.1,
-        topOffset: 95
+        radius: 96,
+        innerColor: color(82, 168, 255, 0.15),
+        outerColor: color(82, 168, 255, 0.0)
     )
 
     let arrowCenterX = (layout.leftIconCenterXPt + layout.rightIconCenterXPt) / 2.0
-    let arrowCenterY = iconCenterY
-    let shaftStartX = arrowCenterX - 32
-    let shaftEndX = arrowCenterX + 30
-    let headSize: CGFloat = 11
+    drawInstallArrow(in: ctx, centerX: arrowCenterX, centerY: iconCenterY)
 
-    drawRadialGlow(
-        in: ctx,
-        center: CGPoint(x: arrowCenterX + 2, y: arrowCenterY),
-        radius: 62,
-        innerColor: color(165, 180, 252, 0.08),
-        outerColor: color(165, 180, 252, 0.0)
-    )
-
-    ctx.saveGState()
-    let shaftPath = CGMutablePath()
-    shaftPath.move(to: CGPoint(x: shaftStartX, y: arrowCenterY))
-    shaftPath.addLine(to: CGPoint(x: shaftEndX - 2, y: arrowCenterY))
-    let strokedShaft = shaftPath.copy(
-        strokingWithWidth: 2.6,
-        lineCap: .round,
-        lineJoin: .round,
-        miterLimit: 4
-    )
-    ctx.addPath(strokedShaft)
-    ctx.clip()
-    if let arrowGradient = CGGradient(
-        colorsSpace: sRGBSpace,
-        colors: [
-            color(255, 255, 255, 0.16),
-            color(255, 255, 255, 0.76),
-        ] as CFArray,
-        locations: [0.0, 1.0]
-    ) {
-        ctx.drawLinearGradient(
-            arrowGradient,
-            start: CGPoint(x: shaftStartX, y: arrowCenterY),
-            end: CGPoint(x: shaftEndX, y: arrowCenterY),
-            options: []
-        )
-    }
-    ctx.restoreGState()
-
-    ctx.saveGState()
-    ctx.setStrokeColor(color(255, 255, 255, 0.80))
-    ctx.setLineWidth(2.6)
-    ctx.setLineCap(.round)
-    ctx.setLineJoin(.round)
-    ctx.move(to: CGPoint(x: shaftEndX - headSize, y: arrowCenterY + headSize * 0.82))
-    ctx.addLine(to: CGPoint(x: shaftEndX, y: arrowCenterY))
-    ctx.addLine(to: CGPoint(x: shaftEndX - headSize, y: arrowCenterY - headSize * 0.82))
-    ctx.strokePath()
-    ctx.restoreGState()
+    // Subtle frosted light pills behind Finder's forced-black icon labels.
+    let labelCenterY = cgY(fromTop: layout.labelCenterYFromTopPt)
+    drawLabelPill(in: ctx, centerX: layout.leftIconCenterXPt, centerY: labelCenterY)
+    drawLabelPill(in: ctx, centerX: layout.rightIconCenterXPt, centerY: labelCenterY)
 
     guard let image = ctx.makeImage() else {
         throw GeneratorError.runtime("failed to create output CGImage")

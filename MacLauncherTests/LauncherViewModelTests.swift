@@ -384,4 +384,68 @@ final class LauncherViewModelTests: XCTestCase {
         XCTAssertFalse(vm.canTrashSelectedApp)
         XCTAssertFalse(vm.trashSelectedApp())
     }
+
+    func testCanTrashCheckIsCachedAcrossRunningStateRefreshesAndClearAfterDismissAvoidsWork() {
+        let store = FrecencyStore(fileURL: nil)
+        let app1 = makeApp("Safari")
+        let app2 = makeApp("Slack")
+        var trashChecks: [String] = []
+        var heightUpdates = 0
+
+        let vm = LauncherViewModel(
+            frecencyStore: store,
+            onLaunchApp: { _ in },
+            onRevealInFinder: { _ in },
+            canTrashApp: { app in
+                trashChecks.append(app.displayName)
+                return app.displayName == "Safari"
+            }
+        )
+        vm.onPreferredHeightChanged = { _ in heightUpdates += 1 }
+        vm.updateCatalog([app1, app2])
+        vm.query = "s"
+
+        // "Slack" ranks ahead of "Safari" for "s" due to shorter name ratio.
+        XCTAssertEqual(trashChecks, ["Slack"])
+        XCTAssertFalse(vm.canTrashSelectedApp)
+
+        // Running-state updates must not re-evaluate trash eligibility for the same selected app.
+        vm.refreshRunningState()
+        vm.refreshRunningState()
+        XCTAssertEqual(trashChecks, ["Slack"])
+
+        // Changing selection evaluates the new app once.
+        vm.moveSelectionDown()
+        XCTAssertEqual(trashChecks, ["Slack", "Safari"])
+        XCTAssertTrue(vm.canTrashSelectedApp)
+
+        let heightsBeforeDismiss = heightUpdates
+        vm.clearAfterDismiss()
+        XCTAssertEqual(vm.query, "")
+        XCTAssertTrue(vm.items.isEmpty)
+        XCTAssertFalse(vm.canTrashSelectedApp)
+        XCTAssertFalse(vm.canQuitSelectedApp)
+        XCTAssertEqual(heightUpdates, heightsBeforeDismiss)
+
+        // Updating catalog while dismissed does not re-run search or trigger height updates.
+        vm.updateCatalog([app1, app2])
+        XCTAssertTrue(vm.items.isEmpty)
+        XCTAssertEqual(heightUpdates, heightsBeforeDismiss)
+    }
+
+    func testIconCachePrewarmSelectionPrioritizesFrecencyAppsAndCapsAtLimit() {
+        let apps = [
+            makeApp("Alpha"),
+            makeApp("Beta"),
+            makeApp("Gamma"),
+            makeApp("Delta")
+        ]
+
+        let selected = IconCache.selectAppsToPrewarm(
+            apps: apps,
+            priorityAppKeys: ["com.example.delta", "com.example.beta"],
+            limit: 3
+        )
+        XCTAssertEqual(selected.map(\.displayName), ["Delta", "Beta", "Alpha"])
+    }
 }

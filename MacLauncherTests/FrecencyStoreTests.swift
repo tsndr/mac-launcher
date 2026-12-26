@@ -78,4 +78,34 @@ final class FrecencyStoreTests: XCTestCase {
         let reloaded = FrecencyStore(fileURL: fileURL)
         XCTAssertEqual(reloaded.launchCount(for: "com.example.Recovered"), 1)
     }
+
+    func testScoreLookupAndTopAppKeys() {
+        let store = FrecencyStore(fileURL: nil)
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+
+        store.recordLaunch(appKey: "com.example.One", query: "o", at: now)
+        store.recordLaunch(appKey: "com.example.Two", query: "t", at: now)
+        store.recordLaunch(appKey: "com.example.Two", query: "t", at: now)
+        store.recordLaunch(appKey: "com.example.Three", query: "th", at: now)
+        store.recordLaunch(appKey: "com.example.Three", query: "th", at: now)
+        store.recordLaunch(appKey: "com.example.Three", query: "th", at: now)
+
+        let lookup = store.scoreLookup(forNormalizedQuery: "t", at: now)
+        XCTAssertEqual(
+            lookup.frecencyScore(for: "com.example.Two"),
+            store.frecencyScore(for: "com.example.Two", at: now),
+            accuracy: 0.0001
+        )
+        XCTAssertEqual(
+            lookup.queryAffinityScore(for: "com.example.Two"),
+            store.queryAffinityScore(for: "t", appKey: "com.example.Two", at: now),
+            accuracy: 0.0001
+        )
+        XCTAssertEqual(lookup.frecencyScore(for: "com.example.Missing"), 0)
+
+        XCTAssertEqual(
+            store.topAppKeys(limit: 2, at: now),
+            ["com.example.Three", "com.example.Two"]
+        )
+    }
 }

@@ -69,6 +69,59 @@ final class FrecencyStore: Sendable {
         scheduleSave(snapshotToSave)
     }
 
+    struct SearchScoreLookup: Sendable {
+        private let apps: [String: AppUsageRecord]
+        private let queryEntries: [String: AppUsageRecord]?
+        private let halfLifeDays: Double
+        private let now: Date
+
+        fileprivate init(
+            apps: [String: AppUsageRecord],
+            queryEntries: [String: AppUsageRecord]?,
+            halfLifeDays: Double,
+            now: Date
+        ) {
+            self.apps = apps
+            self.queryEntries = queryEntries
+            self.halfLifeDays = halfLifeDays
+            self.now = now
+        }
+
+        func frecencyScore(for appKey: String) -> Double {
+            guard let record = apps[appKey] else { return 0 }
+            let elapsedDays = max(0.0, now.timeIntervalSince(record.lastUsedAt) / 86_400.0)
+            return record.decayedScore * pow(0.5, elapsedDays / halfLifeDays)
+        }
+
+        func queryAffinityScore(for appKey: String) -> Double {
+            guard let record = queryEntries?[appKey] else { return 0 }
+            let elapsedDays = max(0.0, now.timeIntervalSince(record.lastUsedAt) / 86_400.0)
+            return record.decayedScore * pow(0.5, elapsedDays / halfLifeDays)
+        }
+    }
+
+    func scoreLookup(forNormalizedQuery normalizedQuery: String, at now: Date = Date()) -> SearchScoreLookup {
+        state.withLock { snapshot in
+            SearchScoreLookup(
+                apps: snapshot.apps,
+                queryEntries: normalizedQuery.isEmpty ? nil : snapshot.queryAffinity[normalizedQuery],
+                halfLifeDays: halfLifeDays,
+                now: now
+            )
+        }
+    }
+
+    func topAppKeys(limit: Int, at now: Date = Date()) -> [String] {
+        guard limit > 0 else { return [] }
+        let appsSnapshot = state.withLock { $0.apps }
+        guard !appsSnapshot.isEmpty else { return [] }
+        return appsSnapshot
+            .map { (key: $0.key, score: decayedScore(for: $0.value, at: now)) }
+            .sorted { $0.score > $1.score }
+            .prefix(limit)
+            .map(\.key)
+    }
+
     func frecencyScore(for appKey: String, at now: Date = Date()) -> Double {
         state.withLock { snapshot in
             guard let record = snapshot.apps[appKey] else { return 0 }

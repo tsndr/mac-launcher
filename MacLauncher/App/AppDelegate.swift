@@ -147,14 +147,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                 }
             },
             canQuitApp: { app in
-                AppQuitManager.canQuitApp(app)
+                AppQuitManager.canQuitAppCached(app)
             },
             onQuitApp: { app in
-                AppQuitManager.quitApp(app)
+                let didQuit = AppQuitManager.quitApp(app)
+                if didQuit {
+                    AppQuitManager.invalidateRunningAppIndex()
+                }
+                return didQuit
             }
         )
 
         let panel = LauncherPanel(viewModel: viewModel, iconCache: iconCache)
+        panel.onDismissed = { [weak viewModel] in
+            viewModel?.clearAfterDismiss()
+        }
         panel.onRevealInFinder = { [weak viewModel] in
             viewModel?.revealSelectedInFinder()
         }
@@ -195,14 +202,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     @objc private func handleWorkspaceApplicationsChanged(_ notification: Notification) {
+        AppQuitManager.invalidateRunningAppIndex()
+        guard launcherPanel?.isVisible == true else { return }
         launcherViewModel?.refreshRunningState()
     }
 
     private func setupIndexing() {
+        AppTrashManager.prewarmCache()
         indexCoordinator.onCatalogUpdated = { [weak self] apps in
             guard let self else { return }
             self.launcherViewModel?.updateCatalog(apps)
-            self.iconCache.prewarm(apps: apps)
+            let priorityKeys = self.frecencyStore.topAppKeys(limit: 40)
+            self.iconCache.prewarm(apps: apps, priorityAppKeys: priorityKeys, limit: 40)
+            AppTrashManager.prewarmCache()
         }
         indexCoordinator.start()
     }
@@ -226,6 +238,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private func showLauncher() {
         guard let panel = launcherPanel, let viewModel = launcherViewModel else { return }
         closeMenuBarDropdown()
+        AppQuitManager.invalidateRunningAppIndex()
         viewModel.prepareForShow()
         panel.updateHeight(viewModel.preferredPanelHeight)
         panel.showCenteredOnActiveScreen()

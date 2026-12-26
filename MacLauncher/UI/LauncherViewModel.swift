@@ -32,7 +32,7 @@ final class LauncherViewModel {
 
     var query: String = "" {
         didSet {
-            guard query != oldValue else { return }
+            guard !isResettingState, query != oldValue else { return }
             updateResults()
         }
     }
@@ -44,8 +44,12 @@ final class LauncherViewModel {
     private(set) var focusGeneration: Int = 0
     private(set) var runningStateGeneration: Int = 0
     private(set) var duplicateDisplayNames: Set<String> = []
+    private(set) var canTrashSelectedApp: Bool = false
+    private(set) var canQuitSelectedApp: Bool = false
 
     @ObservationIgnored private var apps: [AppEntry] = []
+    @ObservationIgnored private var cachedTrashableAppID: String?
+    @ObservationIgnored private var isResettingState = false
     @ObservationIgnored private let searchEngine: SearchEngine
     @ObservationIgnored private let calculatorEngine: CalculatorEngine
     @ObservationIgnored private let frecencyStore: FrecencyStore
@@ -106,17 +110,6 @@ final class LauncherViewModel {
         return false
     }
 
-    var canTrashSelectedApp: Bool {
-        guard let result = selectedResult else { return false }
-        return canTrashApp(result.app)
-    }
-
-    var canQuitSelectedApp: Bool {
-        _ = runningStateGeneration
-        guard let result = selectedResult else { return false }
-        return canQuitApp(result.app)
-    }
-
     init(
         searchEngine: SearchEngine = SearchEngine(),
         calculatorEngine: CalculatorEngine = CalculatorEngine(),
@@ -151,26 +144,27 @@ final class LauncherViewModel {
 
     func updateCatalog(_ newApps: [AppEntry]) {
         apps = newApps
+        cachedTrashableAppID = nil
         if hasQuery {
             updateResults()
         }
     }
 
     func prepareForShow() {
-        query = ""
-        calculatorResult = nil
-        results = []
-        items = []
-        selectedIndex = 0
-        duplicateDisplayNames = []
+        resetSearchState()
         focusGeneration &+= 1
         runningStateGeneration &+= 1
         onPreferredHeightChanged?(preferredPanelHeight)
         onRefreshCatalog()
     }
 
+    func clearAfterDismiss() {
+        resetSearchState()
+    }
+
     func refreshRunningState() {
         runningStateGeneration &+= 1
+        updateQuitCapability()
     }
 
     func moveSelectionUp() {
@@ -180,6 +174,7 @@ final class LauncherViewModel {
         } else {
             selectedIndex = items.count - 1
         }
+        updateSelectionCapabilities()
     }
 
     func moveSelectionDown() {
@@ -189,11 +184,13 @@ final class LauncherViewModel {
         } else {
             selectedIndex = 0
         }
+        updateSelectionCapabilities()
     }
 
     func select(index: Int) {
         guard items.indices.contains(index) else { return }
         selectedIndex = index
+        updateSelectionCapabilities()
     }
 
     func launchSelected() {
@@ -212,6 +209,7 @@ final class LauncherViewModel {
         let previousIndex = selectedIndex
         if onTrashApp(result.app) {
             apps.removeAll { $0.id == result.app.id }
+            cachedTrashableAppID = nil
             updateResults(preservingSelectionAt: previousIndex)
         }
         return true
@@ -222,6 +220,7 @@ final class LauncherViewModel {
         guard let result = selectedResult else { return false }
         guard canQuitApp(result.app) else { return false }
         guard onQuitApp(result.app) else { return false }
+        refreshRunningState()
         onDismiss()
         return true
     }
@@ -229,11 +228,47 @@ final class LauncherViewModel {
     func activateResult(at index: Int, revealInFinder: Bool = false) {
         guard items.indices.contains(index) else { return }
         selectedIndex = index
+        updateSelectionCapabilities()
         activate(items[index], revealInFinder: revealInFinder)
     }
 
     func dismiss() {
         onDismiss()
+    }
+
+    private func resetSearchState() {
+        isResettingState = true
+        defer { isResettingState = false }
+        query = ""
+        calculatorResult = nil
+        results = []
+        items = []
+        selectedIndex = 0
+        duplicateDisplayNames = []
+        cachedTrashableAppID = nil
+        canTrashSelectedApp = false
+        canQuitSelectedApp = false
+    }
+
+    private func updateSelectionCapabilities() {
+        updateQuitCapability()
+        guard let result = selectedResult else {
+            cachedTrashableAppID = nil
+            canTrashSelectedApp = false
+            return
+        }
+        if cachedTrashableAppID != result.app.id {
+            cachedTrashableAppID = result.app.id
+            canTrashSelectedApp = canTrashApp(result.app)
+        }
+    }
+
+    private func updateQuitCapability() {
+        guard let result = selectedResult else {
+            canQuitSelectedApp = false
+            return
+        }
+        canQuitSelectedApp = canQuitApp(result.app)
     }
 
     private func activate(_ item: LauncherItem, revealInFinder: Bool) {
@@ -289,6 +324,7 @@ final class LauncherViewModel {
             }
         }
         duplicateDisplayNames = duplicates
+        updateSelectionCapabilities()
         onPreferredHeightChanged?(preferredPanelHeight)
     }
 }

@@ -199,4 +199,67 @@ final class AppQuitManagerTests: XCTestCase {
         XCTAssertEqual(terminatedCurrent, 1)
         XCTAssertEqual(current.terminateCallCount, 0)
     }
+
+    func testRunningAppIndexMatchesLiveSemantics() {
+        let safari = makeApp(
+            name: "Safari",
+            path: "/System/Cryptexes/App/System/Applications/Safari.app",
+            bundleIdentifier: "com.apple.Safari"
+        )
+        let xcode = makeApp(
+            name: "Xcode",
+            path: "/Applications/Xcode.app",
+            bundleIdentifier: "com.apple.dt.Xcode"
+        )
+        let xcodeBeta = makeApp(
+            name: "Xcode-beta",
+            path: "/Applications/Xcode-beta.app",
+            bundleIdentifier: "com.apple.dt.Xcode"
+        )
+        let translocated = makeApp(
+            name: "Demo",
+            path: "/Applications/Demo.app",
+            bundleIdentifier: "com.example.demo"
+        )
+        let stopped = makeApp(
+            name: "Notes",
+            path: "/System/Applications/Notes.app",
+            bundleIdentifier: "com.apple.Notes"
+        )
+
+        let runningApps: [any RunningApplicationRepresenting] = [
+            MockRunningApplication(
+                bundleIdentifier: "com.apple.Safari",
+                bundleURL: URL(fileURLWithPath: "/System/Volumes/Preboot/Cryptexes/App/System/Applications/Safari.app"),
+                processIdentifier: 501
+            ),
+            MockRunningApplication(
+                bundleIdentifier: "com.apple.dt.Xcode",
+                bundleURL: URL(fileURLWithPath: "/Applications/Xcode-beta.app"),
+                processIdentifier: 502
+            ),
+            MockRunningApplication(
+                bundleIdentifier: "com.example.demo",
+                bundleURL: URL(fileURLWithPath: "/private/var/folders/ab/cd/T/AppTranslocation/1234/d/Demo.app"),
+                processIdentifier: 503
+            ),
+            MockRunningApplication(
+                bundleIdentifier: "com.apple.Notes",
+                bundleURL: URL(fileURLWithPath: "/System/Applications/Notes.app"),
+                processIdentifier: 504,
+                isTerminated: true
+            )
+        ]
+
+        let index = AppQuitManager.RunningAppIndex(
+            runningApplications: runningApps,
+            fileExists: { $0 == "/Applications/Xcode-beta.app" }
+        )
+
+        XCTAssertTrue(index.canQuitApp(safari))
+        XCTAssertFalse(index.canQuitApp(xcode))
+        XCTAssertTrue(index.canQuitApp(xcodeBeta))
+        XCTAssertTrue(index.canQuitApp(translocated))
+        XCTAssertFalse(index.canQuitApp(stopped))
+    }
 }

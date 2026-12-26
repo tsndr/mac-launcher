@@ -1,31 +1,40 @@
 import Foundation
+import os
 
 enum AppTrashManager {
-    private struct CaskSnapshot {
+    private struct CaskSnapshot: Sendable {
         let signature: [String: Date]
         let managedAppPaths: Set<String>
         let managedBundleIdentifiers: Set<String>
     }
 
-    private final class Cache: @unchecked Sendable {
-        private let lock = NSLock()
-        private var snapshot: CaskSnapshot?
+    private final class Cache: Sendable {
+        private let state = OSAllocatedUnfairLock<CaskSnapshot?>(initialState: nil)
 
         func get(matching signature: [String: Date]) -> CaskSnapshot? {
-            lock.lock()
-            defer { lock.unlock() }
-            guard let snapshot, snapshot.signature == signature else { return nil }
-            return snapshot
+            state.withLock { snapshot in
+                guard let snapshot, snapshot.signature == signature else { return nil }
+                return snapshot
+            }
         }
 
         func set(_ snapshot: CaskSnapshot) {
-            lock.lock()
-            defer { lock.unlock() }
-            self.snapshot = snapshot
+            state.withLock { $0 = snapshot }
         }
     }
 
     private static let defaultCache = Cache()
+
+    static func prewarmCache(caskroomDirectories: [URL]? = nil) {
+        let directories = caskroomDirectories ?? defaultCaskroomDirectories()
+        Task.detached(priority: .utility) {
+            _ = loadCaskSnapshot(
+                directories: directories,
+                fileManager: .default,
+                useCache: true
+            )
+        }
+    }
 
     static func defaultCaskroomDirectories(
         environment: [String: String] = ProcessInfo.processInfo.environment
@@ -224,7 +233,9 @@ enum AppTrashManager {
     ) -> [String: Date] {
         var signature: [String: Date] = [:]
         for dir in directories {
-            if let values = try? dir.resourceValues(forKeys: [.contentModificationDateKey]),
+            var uncachedDir = dir
+            uncachedDir.removeCachedResourceValue(forKey: .contentModificationDateKey)
+            if let values = try? uncachedDir.resourceValues(forKeys: [.contentModificationDateKey]),
                let date = values.contentModificationDate
             {
                 signature[dir.path] = date

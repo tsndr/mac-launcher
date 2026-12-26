@@ -172,4 +172,53 @@ final class AppScannerTests: XCTestCase {
             AppScanner.defaultAdditionalApps.contains { $0.path == "/System/Library/CoreServices/Finder.app" }
         )
     }
+
+    func testScanRespectsCancellation() throws {
+        try createFakeApp(named: "Alpha", in: tempDir, bundleId: "com.example.alpha")
+        try createFakeApp(named: "Beta", in: tempDir, bundleId: "com.example.beta")
+
+        let cancelled = scanner.scan(directories: [tempDir], isCancelled: { true })
+        XCTAssertTrue(cancelled.isEmpty)
+    }
+
+    func testDirectoryWatcherFiltersInternalBundleEvents() {
+        XCTAssertTrue(DirectoryWatcher.isRelevantEventPath("/Applications"))
+        XCTAssertTrue(DirectoryWatcher.isRelevantEventPath("/Applications/Utilities"))
+        XCTAssertTrue(DirectoryWatcher.isRelevantEventPath("/Applications/Safari.app"))
+        XCTAssertTrue(DirectoryWatcher.isRelevantEventPath("/Applications/Safari.app/Contents"))
+        XCTAssertTrue(DirectoryWatcher.isRelevantEventPath("/Applications/Safari.app/Contents/Info.plist"))
+        XCTAssertTrue(DirectoryWatcher.isRelevantEventPath("/Applications/Xcode.app/Contents/Applications"))
+        XCTAssertTrue(DirectoryWatcher.isRelevantEventPath("/Applications/Xcode.app/Contents/Developer/Applications"))
+
+        XCTAssertFalse(DirectoryWatcher.isRelevantEventPath("/Applications/Slack.app/Contents/Frameworks/Electron.framework"))
+        XCTAssertFalse(DirectoryWatcher.isRelevantEventPath("/Applications/Slack.app/Contents/Resources/app.asar"))
+        XCTAssertFalse(DirectoryWatcher.isRelevantEventPath("/Applications/Slack.app/Contents/MacOS/Slack"))
+    }
+
+    @MainActor
+    func testAppIndexCoordinatorAsyncRefreshDetectsNewApp() async throws {
+        try createFakeApp(named: "Initial", in: tempDir, bundleId: "com.example.initial")
+        let coordinator = AppIndexCoordinator(directories: [tempDir], additionalApps: [], scanner: scanner)
+
+        let initialExpectation = expectation(description: "Initial index completes")
+        coordinator.onCatalogUpdated = { apps in
+            if apps.count == 1 {
+                initialExpectation.fulfill()
+            }
+        }
+        coordinator.forceReindex()
+        await fulfillment(of: [initialExpectation], timeout: 3.0)
+        XCTAssertEqual(coordinator.apps.count, 1)
+
+        try createFakeApp(named: "Added", in: tempDir, bundleId: "com.example.added")
+        let refreshExpectation = expectation(description: "Async refresh picks up new app")
+        coordinator.onCatalogUpdated = { apps in
+            if apps.count == 2 {
+                refreshExpectation.fulfill()
+            }
+        }
+        coordinator.refreshIfNeeded()
+        await fulfillment(of: [refreshExpectation], timeout: 3.0)
+        XCTAssertEqual(coordinator.apps.count, 2)
+    }
 }

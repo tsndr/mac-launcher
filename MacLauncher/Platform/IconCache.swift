@@ -1,10 +1,11 @@
 import AppKit
 import Foundation
+import os
 
 final class IconCache: @unchecked Sendable {
     private let cache = NSCache<NSString, NSImage>()
     private let iconPointSize: CGFloat = 32
-    private var prewarmTask: Task<Void, Never>?
+    private let prewarmTask = OSAllocatedUnfairLock<Task<Void, Never>?>(initialState: nil)
 
     init(countLimit: Int = 600) {
         cache.countLimit = countLimit
@@ -20,14 +21,18 @@ final class IconCache: @unchecked Sendable {
         return rendered
     }
 
-    func prewarm(apps: [AppEntry]) {
-        prewarmTask?.cancel()
-        let snapshot = apps
+    func prewarm(apps: [AppEntry], priorityAppKeys: [String] = [], limit: Int = 40) {
+        guard limit > 0, !apps.isEmpty else {
+            cancelPrewarm()
+            return
+        }
+
+        let orderedApps = Self.selectAppsToPrewarm(apps: apps, priorityAppKeys: priorityAppKeys, limit: limit)
         let pointSize = iconPointSize
         let cache = self.cache
 
-        prewarmTask = Task.detached(priority: .utility) {
-            for app in snapshot {
+        let newTask = Task.detached(priority: .utility) {
+            for app in orderedApps {
                 if Task.isCancelled { return }
                 let key = app.iconCacheKey as NSString
                 if cache.object(forKey: key) != nil { continue }
@@ -35,11 +40,65 @@ final class IconCache: @unchecked Sendable {
                 cache.setObject(rendered, forKey: key)
             }
         }
+
+        prewarmTask.withLock { current in
+            current?.cancel()
+            current = newTask
+        }
     }
 
     func clear() {
-        prewarmTask?.cancel()
+        cancelPrewarm()
         cache.removeAllObjects()
+    }
+
+    private func cancelPrewarm() {
+        prewarmTask.withLock { current in
+            current?.cancel()
+            current = nil
+        }
+    }
+
+    static func selectAppsToPrewarm(
+        apps: [AppEntry],
+        priorityAppKeys: [String],
+        limit: Int
+    ) -> [AppEntry] {
+        guard limit > 0, !apps.isEmpty else { return [] }
+        if apps.count <= limit, priorityAppKeys.isEmpty {
+            return apps
+        }
+
+        var selected: [AppEntry] = []
+        selected.reserveCapacity(min(limit, apps.count))
+        var seenIDs: Set<String> = []
+
+        if !priorityAppKeys.isEmpty {
+            var byAppKey: [String: [AppEntry]] = [:]
+            for app in apps {
+                byAppKey[app.appKey, default: []].append(app)
+            }
+            for key in priorityAppKeys {
+                guard let matches = byAppKey[key] else { continue }
+                for app in matches {
+                    if seenIDs.insert(app.id).inserted {
+                        selected.append(app)
+                        if selected.count >= limit {
+                            return selected
+                        }
+                    }
+                }
+            }
+        }
+
+        for app in apps where seenIDs.insert(app.id).inserted {
+            selected.append(app)
+            if selected.count >= limit {
+                break
+            }
+        }
+
+        return selected
     }
 
     private static func loadRenderedIcon(forFile path: String, pointSize: CGFloat) -> NSImage {

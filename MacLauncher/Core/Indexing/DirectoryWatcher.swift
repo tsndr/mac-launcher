@@ -20,10 +20,25 @@ final class DirectoryWatcher: @unchecked Sendable {
     private var pendingWorkItem: DispatchWorkItem?
     private var watchedPaths: Set<String> = []
 
-    init(directories: [URL], debounceInterval: TimeInterval = 0.15, onChange: @escaping @Sendable () -> Void) {
+    init(directories: [URL], debounceInterval: TimeInterval = 0.4, onChange: @escaping @Sendable () -> Void) {
         self.directories = directories
         self.debounceInterval = debounceInterval
         self.onChange = onChange
+    }
+
+    /// Ignores internal bundle writes (caches, frameworks, updater temp files) while keeping
+    /// app installs/removals, Info.plist updates, and Xcode utility directories.
+    static func isRelevantEventPath(_ path: String) -> Bool {
+        let lower = path.lowercased()
+        guard let appRange = lower.range(of: ".app/") else {
+            return true
+        }
+        let remainder = lower[appRange.upperBound...].trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        return remainder.isEmpty
+            || remainder == "contents"
+            || remainder == "contents/info.plist"
+            || remainder == "contents/applications"
+            || remainder == "contents/developer/applications"
     }
 
     deinit {
@@ -90,16 +105,37 @@ final class DirectoryWatcher: @unchecked Sendable {
             copyDescription: nil
         )
 
-        let callback: FSEventStreamCallback = { _, clientCallBackInfo, _, _, _, _ in
+        let callback: FSEventStreamCallback = { _, clientCallBackInfo, numEvents, eventPaths, eventFlags, _ in
             guard let clientCallBackInfo else { return }
             let box = Unmanaged<CallbackBox>.fromOpaque(clientCallBackInfo).takeUnretainedValue()
-            box.onEvent()
+
+            let rescanMask = FSEventStreamEventFlags(
+                kFSEventStreamEventFlagMustScanSubDirs
+                    | kFSEventStreamEventFlagUserDropped
+                    | kFSEventStreamEventFlagKernelDropped
+                    | kFSEventStreamEventFlagRootChanged
+            )
+            let paths = Unmanaged<CFArray>.fromOpaque(eventPaths).takeUnretainedValue() as? [String] ?? []
+            var hasRelevantEvent = paths.isEmpty
+            for idx in 0..<numEvents {
+                if (eventFlags[idx] & rescanMask) != 0 {
+                    hasRelevantEvent = true
+                    break
+                }
+                if idx < paths.count, DirectoryWatcher.isRelevantEventPath(paths[idx]) {
+                    hasRelevantEvent = true
+                    break
+                }
+            }
+
+            if hasRelevantEvent {
+                box.onEvent()
+            }
         }
 
         let flags = FSEventStreamCreateFlags(
             kFSEventStreamCreateFlagUseCFTypes
                 | kFSEventStreamCreateFlagNoDefer
-                | kFSEventStreamCreateFlagFileEvents
                 | kFSEventStreamCreateFlagIgnoreSelf
         )
 
@@ -109,7 +145,7 @@ final class DirectoryWatcher: @unchecked Sendable {
             &context,
             paths as CFArray,
             FSEventStreamEventId(kFSEventStreamEventIdSinceNow),
-            0.05,
+            0.2,
             flags
         ) else {
             return

@@ -9,12 +9,17 @@ struct AppEntry: Identifiable, Hashable, Sendable {
     let modificationDate: Date
     let parentFolderName: String
 
+    let displayNameCount: Int
     let primaryNormalized: String
+    let primaryNormalizedCount: Int
     let primaryWords: [String]
     let primaryAcronym: String
+    let primaryAcronymCount: Int
     let alternateNormalized: [String]
+    let alternateNormalizedCounts: [Int]
     let alternateWords: [[String]]
     let alternateAcronyms: [String]
+    let alternateAcronymCounts: [Int]
 
     var appKey: String {
         bundleIdentifier ?? id
@@ -36,19 +41,25 @@ struct AppEntry: Identifiable, Hashable, Sendable {
         self.url = url
         self.bundleIdentifier = bundleIdentifier
         self.displayName = displayName
+        self.displayNameCount = displayName.count
         self.modificationDate = modificationDate
         self.parentFolderName = url.deletingLastPathComponent().lastPathComponent
 
         let normalizedPrimary = SearchTokenizer.normalize(displayName)
         self.primaryNormalized = normalizedPrimary
+        self.primaryNormalizedCount = normalizedPrimary.count
         let pWords = SearchTokenizer.words(from: displayName)
         self.primaryWords = pWords
-        self.primaryAcronym = String(pWords.compactMap(\.first))
+        let pAcronym = String(pWords.compactMap(\.first))
+        self.primaryAcronym = pAcronym
+        self.primaryAcronymCount = pAcronym.count
 
         var uniqueAlternates: [String] = []
         var altNorms: [String] = []
+        var altNormCounts: [Int] = []
         var altWordsList: [[String]] = []
         var altAcronymsList: [String] = []
+        var altAcronymCounts: [Int] = []
         var seenNorms: Set<String> = [normalizedPrimary]
 
         for alt in alternateNames {
@@ -58,15 +69,20 @@ struct AppEntry: Identifiable, Hashable, Sendable {
             guard !norm.isEmpty, seenNorms.insert(norm).inserted else { continue }
             uniqueAlternates.append(trimmed)
             altNorms.append(norm)
+            altNormCounts.append(norm.count)
             let words = SearchTokenizer.words(from: trimmed)
             altWordsList.append(words)
-            altAcronymsList.append(String(words.compactMap(\.first)))
+            let acronym = String(words.compactMap(\.first))
+            altAcronymsList.append(acronym)
+            altAcronymCounts.append(acronym.count)
         }
 
         self.alternateNames = uniqueAlternates
         self.alternateNormalized = altNorms
+        self.alternateNormalizedCounts = altNormCounts
         self.alternateWords = altWordsList
         self.alternateAcronyms = altAcronymsList
+        self.alternateAcronymCounts = altAcronymCounts
     }
 }
 
@@ -83,8 +99,10 @@ enum SearchTokenizer {
         var previousWasLetter = false
 
         for scalar in text.unicodeScalars {
-            let isLetter = CharacterSet.letters.contains(scalar)
-            let isDigit = CharacterSet.decimalDigits.contains(scalar)
+            let isASCIIDigit = scalar.value >= 48 && scalar.value <= 57
+            let props = scalar.properties
+            let isLetter = props.isAlphabetic
+            let isDigit = isASCIIDigit || props.numericType == .decimal
 
             if !isLetter && !isDigit {
                 if !current.isEmpty {
@@ -96,8 +114,8 @@ enum SearchTokenizer {
                 continue
             }
 
-            let isUppercase = CharacterSet.uppercaseLetters.contains(scalar)
-            let isLowercase = CharacterSet.lowercaseLetters.contains(scalar)
+            let isUppercase = props.isUppercase
+            let isLowercase = props.isLowercase
 
             // Split on camelCase transitions (e.g., "VisualStudio" -> "visual", "studio")
             if !current.isEmpty && ((previousWasLowercase && isUppercase) || (previousWasLetter && isDigit)) {

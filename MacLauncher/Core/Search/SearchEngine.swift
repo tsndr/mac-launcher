@@ -28,8 +28,12 @@ struct SearchEngine: Sendable {
         guard !normalizedQuery.isEmpty, limit > 0 else { return [] }
 
         let queryChars = Array(normalizedQuery)
+        let queryCount = queryChars.count
         let compactQuery = normalizedQuery.replacingOccurrences(of: " ", with: "")
         let compactQueryChars = Array(compactQuery)
+        let compactQueryCount = compactQueryChars.count
+        let effectiveFuzzyQuery = compactQueryChars.isEmpty ? queryChars : compactQueryChars
+        let scoreLookup = frecency?.scoreLookup(forNormalizedQuery: normalizedQuery, at: now)
 
         var candidates: [(app: AppEntry, score: Double, matchedPrimary: Bool)] = []
         candidates.reserveCapacity(min(apps.count, 64))
@@ -37,12 +41,15 @@ struct SearchEngine: Sendable {
         for app in apps {
             let primaryScore = scoreCandidate(
                 normalizedQuery: normalizedQuery,
-                queryChars: queryChars,
+                queryCount: queryCount,
                 compactQuery: compactQuery,
-                compactQueryChars: compactQueryChars,
+                compactQueryCount: compactQueryCount,
+                effectiveFuzzyQuery: effectiveFuzzyQuery,
                 targetNormalized: app.primaryNormalized,
+                targetNormalizedCount: app.primaryNormalizedCount,
                 targetWords: app.primaryWords,
-                targetAcronym: app.primaryAcronym
+                targetAcronym: app.primaryAcronym,
+                targetAcronymCount: app.primaryAcronymCount
             )
 
             var bestMatchScore = primaryScore
@@ -52,12 +59,15 @@ struct SearchEngine: Sendable {
                 for idx in app.alternateNormalized.indices {
                     if let altScore = scoreCandidate(
                         normalizedQuery: normalizedQuery,
-                        queryChars: queryChars,
+                        queryCount: queryCount,
                         compactQuery: compactQuery,
-                        compactQueryChars: compactQueryChars,
+                        compactQueryCount: compactQueryCount,
+                        effectiveFuzzyQuery: effectiveFuzzyQuery,
                         targetNormalized: app.alternateNormalized[idx],
+                        targetNormalizedCount: app.alternateNormalizedCounts[idx],
                         targetWords: app.alternateWords[idx],
-                        targetAcronym: app.alternateAcronyms[idx]
+                        targetAcronym: app.alternateAcronyms[idx],
+                        targetAcronymCount: app.alternateAcronymCounts[idx]
                     ) {
                         let weightedAlt = altScore * 0.95
                         if bestMatchScore == nil || weightedAlt > bestMatchScore! {
@@ -70,13 +80,13 @@ struct SearchEngine: Sendable {
 
             guard var totalScore = bestMatchScore else { continue }
 
-            if let frecency {
-                let fScore = frecency.frecencyScore(for: app.appKey, at: now)
+            if let scoreLookup {
+                let fScore = scoreLookup.frecencyScore(for: app.appKey)
                 if fScore > 0 {
                     totalScore += min(180.0, log2(1.0 + fScore) * 35.0)
                 }
 
-                let affinity = frecency.queryAffinityScore(for: normalizedQuery, appKey: app.appKey, at: now)
+                let affinity = scoreLookup.queryAffinityScore(for: app.appKey)
                 if affinity > 0 {
                     totalScore += min(320.0, log2(1.0 + affinity) * 110.0)
                 }
@@ -89,8 +99,8 @@ struct SearchEngine: Sendable {
             if lhs.score != rhs.score {
                 return lhs.score > rhs.score
             }
-            if lhs.app.displayName.count != rhs.app.displayName.count {
-                return lhs.app.displayName.count < rhs.app.displayName.count
+            if lhs.app.displayNameCount != rhs.app.displayNameCount {
+                return lhs.app.displayNameCount < rhs.app.displayNameCount
             }
             return lhs.app.displayName.localizedStandardCompare(rhs.app.displayName) == .orderedAscending
         }
@@ -98,7 +108,7 @@ struct SearchEngine: Sendable {
         let topSlice = candidates.prefix(limit)
         return topSlice.map { candidate in
             let ranges = candidate.matchedPrimary
-                ? highlightRanges(query: normalizedQuery, in: candidate.app.displayName)
+                ? highlightRanges(query: normalizedQuery, compactQueryChars: compactQueryChars, in: candidate.app.displayName)
                 : []
             return SearchResult(app: candidate.app, score: candidate.score, matchedRanges: ranges)
         }
@@ -106,65 +116,68 @@ struct SearchEngine: Sendable {
 
     private func scoreCandidate(
         normalizedQuery: String,
-        queryChars: [Character],
+        queryCount: Int,
         compactQuery: String,
-        compactQueryChars: [Character],
+        compactQueryCount: Int,
+        effectiveFuzzyQuery: [Character],
         targetNormalized: String,
+        targetNormalizedCount: Int,
         targetWords: [String],
-        targetAcronym: String
+        targetAcronym: String,
+        targetAcronymCount: Int
     ) -> Double? {
-        guard !targetNormalized.isEmpty else { return nil }
+        guard targetNormalizedCount > 0 else { return nil }
 
         if targetNormalized == normalizedQuery {
             return MatchTier.exact
         }
 
         if targetNormalized.hasPrefix(normalizedQuery) {
-            let ratio = Double(normalizedQuery.count) / Double(max(targetNormalized.count, 1))
+            let ratio = Double(queryCount) / Double(targetNormalizedCount)
             return MatchTier.prefix + (ratio * 50.0)
         }
 
         // Acronym prefix match (e.g., "vsc" -> "Visual Studio Code")
-        if !compactQuery.isEmpty, compactQuery.count >= 2, !targetAcronym.isEmpty,
+        if compactQueryCount >= 2, targetAcronymCount >= compactQueryCount,
            targetAcronym.hasPrefix(compactQuery)
         {
-            let ratio = Double(compactQuery.count) / Double(max(targetAcronym.count, 1))
+            let ratio = Double(compactQueryCount) / Double(targetAcronymCount)
             return MatchTier.wordPrefixOrAcronym + 20.0 + (ratio * 40.0)
         }
 
         // Word-start prefix match (e.g., "code" -> "Visual Studio Code")
         for (wordIndex, word) in targetWords.enumerated() where word.hasPrefix(normalizedQuery) {
-            let ratio = Double(normalizedQuery.count) / Double(max(word.count, 1))
+            let ratio = Double(queryCount) / Double(max(word.count, 1))
             let positionPenalty = Double(min(wordIndex, 5)) * 6.0
             return MatchTier.wordPrefixOrAcronym + (ratio * 40.0) - positionPenalty
         }
 
         // Contiguous substring match
-        if let range = targetNormalized.range(of: normalizedQuery) {
+        if queryCount <= targetNormalizedCount, let range = targetNormalized.range(of: normalizedQuery) {
             let offset = targetNormalized.distance(from: targetNormalized.startIndex, to: range.lowerBound)
-            let ratio = Double(normalizedQuery.count) / Double(max(targetNormalized.count, 1))
+            let ratio = Double(queryCount) / Double(targetNormalizedCount)
             let positionBonus = max(0.0, 25.0 - Double(offset) * 1.5)
             return MatchTier.substring + positionBonus + (ratio * 25.0)
         }
 
         // Multi-word or compact fuzzy subsequence match
-        let effectiveQuery = compactQueryChars.isEmpty ? queryChars : compactQueryChars
-        let targetChars = Array(targetNormalized)
-        return fuzzyScore(query: effectiveQuery, target: targetChars)
+        return fuzzyScore(query: effectiveFuzzyQuery, target: targetNormalized, targetCount: targetNormalizedCount)
     }
 
-    private func fuzzyScore(query: [Character], target: [Character]) -> Double? {
-        guard !query.isEmpty, query.count <= target.count else { return nil }
+    private func fuzzyScore(query: [Character], target: String, targetCount: Int) -> Double? {
+        guard !query.isEmpty, query.count <= targetCount else { return nil }
 
         var qIndex = 0
         var consecutive = 0
         var lastMatchIndex = -1
         var bonus: Double = 0
         var penalty: Double = 0
+        var tIndex = 0
+        var previousChar: Character?
 
-        for tIndex in target.indices {
-            if target[tIndex] == query[qIndex] {
-                let isWordStart = tIndex == 0 || target[tIndex - 1] == " " || target[tIndex - 1] == "-" || target[tIndex - 1] == "_"
+        for ch in target {
+            if ch == query[qIndex] {
+                let isWordStart = tIndex == 0 || previousChar == " " || previousChar == "-" || previousChar == "_"
                 if isWordStart {
                     bonus += 18.0
                 }
@@ -186,42 +199,54 @@ struct SearchEngine: Sendable {
                     break
                 }
             }
+            previousChar = ch
+            tIndex += 1
         }
 
         guard qIndex == query.count else { return nil }
-        let ratio = Double(query.count) / Double(max(target.count, 1))
+        let ratio = Double(query.count) / Double(max(targetCount, 1))
         let raw = MatchTier.fuzzyBase + bonus + (ratio * 40.0) - penalty
         return max(100.0, min(MatchTier.substring - 20.0, raw))
     }
 
-    private func highlightRanges(query: String, in displayName: String) -> [Range<String.Index>] {
+    private func highlightRanges(
+        query: String,
+        compactQueryChars: [Character],
+        in displayName: String
+    ) -> [Range<String.Index>] {
         let compareOptions: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive, .widthInsensitive]
         if let directRange = displayName.range(of: query, options: compareOptions, locale: .current) {
             return [directRange]
         }
 
-        let compactQuery = query.replacingOccurrences(of: " ", with: "")
-        let queryChars = Array(compactQuery)
-        guard !queryChars.isEmpty else { return [] }
+        guard !compactQueryChars.isEmpty else { return [] }
 
         var ranges: [Range<String.Index>] = []
         var qIndex = 0
         var idx = displayName.startIndex
 
-        while idx < displayName.endIndex && qIndex < queryChars.count {
+        while idx < displayName.endIndex && qIndex < compactQueryChars.count {
             let nextIdx = displayName.index(after: idx)
-            let foldedChar = SearchTokenizer.normalize(String(displayName[idx..<nextIdx]))
-            if foldedChar.first == queryChars[qIndex] {
-                if let last = ranges.last, last.upperBound == idx {
-                    ranges[ranges.count - 1] = last.lowerBound..<nextIdx
+            let ch = displayName[idx]
+            if !ch.isWhitespace {
+                let foldedFirst: Character?
+                if let ascii = ch.asciiValue {
+                    foldedFirst = (ascii >= 65 && ascii <= 90) ? Character(UnicodeScalar(ascii + 32)) : ch
                 } else {
-                    ranges.append(idx..<nextIdx)
+                    foldedFirst = SearchTokenizer.normalize(String(ch)).first
                 }
-                qIndex += 1
+                if foldedFirst == compactQueryChars[qIndex] {
+                    if let last = ranges.last, last.upperBound == idx {
+                        ranges[ranges.count - 1] = last.lowerBound..<nextIdx
+                    } else {
+                        ranges.append(idx..<nextIdx)
+                    }
+                    qIndex += 1
+                }
             }
             idx = nextIdx
         }
 
-        return qIndex == queryChars.count ? ranges : []
+        return qIndex == compactQueryChars.count ? ranges : []
     }
 }

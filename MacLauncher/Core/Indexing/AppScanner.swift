@@ -27,24 +27,31 @@ struct AppScanner: Sendable {
         self.maxDepth = maxDepth
     }
 
-    func scan(directories: [URL], additionalApps: [URL] = []) -> [AppEntry] {
+    func scan(
+        directories: [URL],
+        additionalApps: [URL] = [],
+        isCancelled: () -> Bool = { false }
+    ) -> [AppEntry] {
         var visitedDirs: Set<String> = []
         var seenCanonicalApps: Set<String> = []
         var seenBundleDisplayPairs: Set<String> = []
         var entries: [AppEntry] = []
 
         for root in directories {
+            if isCancelled() { return [] }
             scanDirectory(
                 root,
                 depth: 0,
                 visitedDirs: &visitedDirs,
                 seenCanonicalApps: &seenCanonicalApps,
                 seenBundleDisplayPairs: &seenBundleDisplayPairs,
-                into: &entries
+                into: &entries,
+                isCancelled: isCancelled
             )
         }
 
         for appURL in additionalApps where appURL.pathExtension.lowercased() == "app" {
+            if isCancelled() { return [] }
             if let entry = buildAppEntry(
                 at: appURL,
                 seenCanonicalApps: &seenCanonicalApps,
@@ -53,19 +60,22 @@ struct AppScanner: Sendable {
                 entries.append(entry)
                 if isXcodeBundleIdentifier(entry.bundleIdentifier) {
                     for utilityDir in xcodeUtilityDirectories(for: appURL) {
+                        if isCancelled() { return [] }
                         scanDirectory(
                             utilityDir,
                             depth: maxDepth,
                             visitedDirs: &visitedDirs,
                             seenCanonicalApps: &seenCanonicalApps,
                             seenBundleDisplayPairs: &seenBundleDisplayPairs,
-                            into: &entries
+                            into: &entries,
+                            isCancelled: isCancelled
                         )
                     }
                 }
             }
         }
 
+        if isCancelled() { return [] }
         entries.sort {
             $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending
         }
@@ -95,8 +105,10 @@ struct AppScanner: Sendable {
 
             for child in children {
                 if child.pathExtension.lowercased() == "app" {
-                    if isXcodeBundle(at: child) {
-                        for utilityDir in xcodeUtilityDirectories(for: child) {
+                    // Check for Xcode utility dirs before parsing Info.plist to skip ~99% of apps.
+                    let utilityDirs = xcodeUtilityDirectories(for: child)
+                    if !utilityDirs.isEmpty, isXcodeBundle(at: child) {
+                        for utilityDir in utilityDirs {
                             if let date = modificationDate(for: utilityDir) {
                                 signature[utilityDir.path] = date
                             }
@@ -120,8 +132,9 @@ struct AppScanner: Sendable {
             if let date = modificationDate(for: resolvedURL) {
                 signature[appURL.path] = date
             }
-            if isXcodeBundle(at: appURL) {
-                for utilityDir in xcodeUtilityDirectories(for: appURL) {
+            let utilityDirs = xcodeUtilityDirectories(for: resolvedURL, isResolved: true)
+            if !utilityDirs.isEmpty, isXcodeBundle(at: resolvedURL, isResolved: true) {
+                for utilityDir in utilityDirs {
                     if let date = modificationDate(for: utilityDir) {
                         signature[utilityDir.path] = date
                     }
@@ -138,15 +151,18 @@ struct AppScanner: Sendable {
         visitedDirs: inout Set<String>,
         seenCanonicalApps: inout Set<String>,
         seenBundleDisplayPairs: inout Set<String>,
-        into entries: inout [AppEntry]
+        into entries: inout [AppEntry],
+        isCancelled: () -> Bool
     ) {
+        if isCancelled() { return }
         let fm = FileManager.default
         var isDir: ObjCBool = false
         guard fm.fileExists(atPath: directory.path, isDirectory: &isDir), isDir.boolValue else {
             return
         }
 
-        let canonicalDir = directory.resolvingSymlinksInPath().path
+        let canonicalDirURL = directory.resolvingSymlinksInPath()
+        let canonicalDir = canonicalDirURL.path
         guard visitedDirs.insert(canonicalDir).inserted else { return }
 
         guard let children = try? fm.contentsOfDirectory(
@@ -162,22 +178,29 @@ struct AppScanner: Sendable {
         }
 
         for child in sortedChildren {
+            if isCancelled() { return }
+            let values = try? child.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey, .contentModificationDateKey])
+
             if child.pathExtension.lowercased() == "app" {
                 if let entry = buildAppEntry(
                     at: child,
+                    canonicalParentURL: canonicalDirURL,
+                    prefetchedValues: values,
                     seenCanonicalApps: &seenCanonicalApps,
                     seenBundleDisplayPairs: &seenBundleDisplayPairs
                 ) {
                     entries.append(entry)
                     if isXcodeBundleIdentifier(entry.bundleIdentifier) {
                         for utilityDir in xcodeUtilityDirectories(for: child) {
+                            if isCancelled() { return }
                             scanDirectory(
                                 utilityDir,
                                 depth: maxDepth,
                                 visitedDirs: &visitedDirs,
                                 seenCanonicalApps: &seenCanonicalApps,
                                 seenBundleDisplayPairs: &seenBundleDisplayPairs,
-                                into: &entries
+                                into: &entries,
+                                isCancelled: isCancelled
                             )
                         }
                     }
@@ -186,7 +209,6 @@ struct AppScanner: Sendable {
             }
 
             guard depth < maxDepth else { continue }
-            let values = try? child.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
             if values?.isDirectory == true && values?.isSymbolicLink != true {
                 scanDirectory(
                     child,
@@ -194,7 +216,8 @@ struct AppScanner: Sendable {
                     visitedDirs: &visitedDirs,
                     seenCanonicalApps: &seenCanonicalApps,
                     seenBundleDisplayPairs: &seenBundleDisplayPairs,
-                    into: &entries
+                    into: &entries,
+                    isCancelled: isCancelled
                 )
             }
         }
@@ -202,14 +225,25 @@ struct AppScanner: Sendable {
 
     private func buildAppEntry(
         at url: URL,
+        canonicalParentURL: URL? = nil,
+        prefetchedValues: URLResourceValues? = nil,
         seenCanonicalApps: inout Set<String>,
         seenBundleDisplayPairs: inout Set<String>
     ) -> AppEntry? {
         let fm = FileManager.default
-        let resolvedURL = url.resolvingSymlinksInPath()
-        var isDir: ObjCBool = false
-        guard fm.fileExists(atPath: resolvedURL.path, isDirectory: &isDir), isDir.boolValue else {
-            return nil
+        let isSymlink = prefetchedValues?.isSymbolicLink
+        let resolvedURL: URL
+        if isSymlink == false, let canonicalParentURL {
+            resolvedURL = canonicalParentURL.appendingPathComponent(url.lastPathComponent, isDirectory: true)
+        } else {
+            resolvedURL = url.resolvingSymlinksInPath()
+        }
+
+        if isSymlink != false || prefetchedValues?.isDirectory != true {
+            var isDir: ObjCBool = false
+            guard fm.fileExists(atPath: resolvedURL.path, isDirectory: &isDir), isDir.boolValue else {
+                return nil
+            }
         }
 
         let canonicalPath = resolvedURL.path
@@ -248,8 +282,11 @@ struct AppScanner: Sendable {
             alternates.append(rawFilename)
         }
 
+        let bundleModDate = (isSymlink == false ? prefetchedValues?.contentModificationDate : nil)
+            ?? modificationDate(for: resolvedURL)
+            ?? .distantPast
         let modDate = max(
-            modificationDate(for: resolvedURL) ?? .distantPast,
+            bundleModDate,
             modificationDate(for: plistURL) ?? .distantPast
         )
 
@@ -271,7 +308,9 @@ struct AppScanner: Sendable {
     }
 
     private func modificationDate(for url: URL) -> Date? {
-        try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+        var uncachedURL = url
+        uncachedURL.removeCachedResourceValue(forKey: .contentModificationDateKey)
+        return try? uncachedURL.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
     }
 
     private func isXcodeBundleIdentifier(_ bundleIdentifier: String?) -> Bool {
@@ -279,16 +318,27 @@ struct AppScanner: Sendable {
         return bundleIdentifier.hasPrefix(Self.xcodeBundleIdentifierPrefix)
     }
 
-    private func isXcodeBundle(at appURL: URL) -> Bool {
-        let resolvedURL = appURL.resolvingSymlinksInPath()
+    private func isXcodeBundle(at appURL: URL, isResolved: Bool = false) -> Bool {
+        let resolvedURL = isResolved ? appURL : appURL.resolvingSymlinksInPath()
         let plistURL = resolvedURL.appendingPathComponent("Contents/Info.plist")
         let plist = NSDictionary(contentsOf: plistURL) as? [String: Any]
         return isXcodeBundleIdentifier(plist?["CFBundleIdentifier"] as? String)
     }
 
-    private func xcodeUtilityDirectories(for appURL: URL) -> [URL] {
+    private func xcodeUtilityDirectories(for appURL: URL, isResolved: Bool = false) -> [URL] {
         let fm = FileManager.default
-        let resolvedURL = appURL.resolvingSymlinksInPath()
+        var hasCandidate = false
+        for relativePath in Self.xcodeUtilityRelativePaths {
+            let candidate = appURL.appendingPathComponent(relativePath, isDirectory: true)
+            var isDir: ObjCBool = false
+            if fm.fileExists(atPath: candidate.path, isDirectory: &isDir), isDir.boolValue {
+                hasCandidate = true
+                break
+            }
+        }
+        guard hasCandidate else { return [] }
+
+        let resolvedURL = isResolved ? appURL : appURL.resolvingSymlinksInPath()
         return Self.xcodeUtilityRelativePaths.compactMap { relativePath in
             let dir = resolvedURL.appendingPathComponent(relativePath, isDirectory: true)
             var isDir: ObjCBool = false

@@ -11,6 +11,7 @@ struct CalculatorEngine: Sendable {
     private static let maxInputLength = 500
     private static let maxNestingDepth = 64
     private static let maxExactInteger = 9_007_199_254_740_992.0 // 2^53
+    private static let posixLocale = Locale(identifier: "en_US_POSIX")
 
     let locale: Locale
 
@@ -65,18 +66,22 @@ struct CalculatorEngine: Sendable {
         if absValue < Self.maxExactInteger && value.rounded() == value {
             let intValue = Int64(value)
             let copy = String(intValue)
-            let formatted = formatWithGrouping(NSNumber(value: intValue), maxFractionDigits: 0) ?? copy
+            let formatted = intValue.formatted(.number.locale(locale).grouping(.automatic))
             return (formatted, copy)
         }
 
-        let posix = Locale(identifier: "en_US_POSIX")
         // 12 significant digits removes IEEE 754 noise (e.g. 0.1 + 0.2 -> 0.3) while preserving fractional parts for large numbers.
         let formatSpec = absValue >= 1e12 ? "%.15g" : "%.12g"
-        let roundedString = String(format: formatSpec, locale: posix, value)
+        let roundedString = String(format: formatSpec, locale: Self.posixLocale, value)
 
-        if let decimal = Decimal(string: roundedString, locale: posix) {
+        if let decimal = Decimal(string: roundedString, locale: Self.posixLocale) {
             let copy = decimal.description
-            let formatted = formatWithGrouping(NSDecimalNumber(decimal: decimal), maxFractionDigits: 12) ?? copy
+            let formatted = decimal.formatted(
+                .number
+                    .locale(locale)
+                    .grouping(.automatic)
+                    .precision(.fractionLength(0...12))
+            )
             return (formatted, copy)
         }
 
@@ -84,8 +89,7 @@ struct CalculatorEngine: Sendable {
     }
 
     private func formatScientific(_ value: Double) -> String {
-        let posix = Locale(identifier: "en_US_POSIX")
-        let raw = String(format: "%.10e", locale: posix, value).lowercased()
+        let raw = String(format: "%.10e", locale: Self.posixLocale, value).lowercased()
         let parts = raw.split(separator: "e", maxSplits: 1)
         guard parts.count == 2 else { return raw }
 
@@ -101,16 +105,6 @@ struct CalculatorEngine: Sendable {
 
         let expInt = Int(parts[1]) ?? 0
         return "\(mantissa)e\(expInt)"
-    }
-
-    private func formatWithGrouping(_ number: NSNumber, maxFractionDigits: Int) -> String? {
-        let formatter = NumberFormatter()
-        formatter.locale = locale
-        formatter.numberStyle = .decimal
-        formatter.usesGroupingSeparator = true
-        formatter.minimumFractionDigits = 0
-        formatter.maximumFractionDigits = maxFractionDigits
-        return formatter.string(from: number)
     }
 }
 

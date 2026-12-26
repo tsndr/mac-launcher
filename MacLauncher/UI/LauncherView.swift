@@ -90,6 +90,7 @@ struct LauncherView: View {
         switch item {
         case .calculator(let calcResult):
             CalculatorResultRow(result: calcResult, isSelected: isSelected)
+                .equatable()
         case .app(let result):
             LauncherResultRow(
                 result: result,
@@ -97,6 +98,7 @@ struct LauncherView: View {
                 isSelected: isSelected,
                 showFolderSubtitle: viewModel.duplicateDisplayNames.contains(result.app.displayName)
             )
+            .equatable()
         }
     }
 
@@ -146,11 +148,18 @@ struct LauncherView: View {
     }
 }
 
-private struct LauncherResultRow: View {
+private struct LauncherResultRow: View, @preconcurrency Equatable {
     let result: SearchResult
     let icon: NSImage
     let isSelected: Bool
     let showFolderSubtitle: Bool
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.isSelected == rhs.isSelected
+            && lhs.showFolderSubtitle == rhs.showFolderSubtitle
+            && lhs.icon === rhs.icon
+            && lhs.result == rhs.result
+    }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -160,10 +169,17 @@ private struct LauncherResultRow: View {
                 .frame(width: 32, height: 32)
 
             VStack(alignment: .leading, spacing: 1) {
-                Text(highlightedTitle)
-                    .font(.system(size: 15, weight: .regular))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
+                if result.matchedRanges.isEmpty {
+                    Text(result.app.displayName)
+                        .font(.system(size: 15, weight: .regular))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                } else {
+                    Text(highlightedTitle)
+                        .font(.system(size: 15, weight: .regular))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                }
 
                 if showFolderSubtitle {
                     Text(result.app.parentFolderName)
@@ -209,9 +225,13 @@ private struct LauncherResultRow: View {
     }
 }
 
-private struct CalculatorResultRow: View {
+private struct CalculatorResultRow: View, @preconcurrency Equatable {
     let result: CalculatorResult
     let isSelected: Bool
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.isSelected == rhs.isSelected && lhs.result == rhs.result
+    }
 
     var body: some View {
         HStack(spacing: 12) {

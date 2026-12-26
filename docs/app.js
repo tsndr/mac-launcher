@@ -1,88 +1,255 @@
-(() => {
-  const root = document.documentElement;
-  const themeBtn = document.getElementById("theme-toggle");
-  const shotButtons = document.querySelectorAll(".seg-btn");
-  const shotDark = document.getElementById("hero-shot-dark");
-  const shotLight = document.getElementById("hero-shot-light");
+import { getCacheStorage } from "./lib/github-client.js";
+import {
+  RELEASE_FETCH_TIMEOUT_MS,
+  fetchLatestRelease,
+  formatReleasePresentation,
+  isSafeDmgAssetName,
+} from "./lib/release-resolver.js";
 
-  // Theme toggle (syncs hero screenshot switcher cleanly)
+const APPS = [
+  { name: "Terminal", folder: "Utilities", tone: "lm-icon-obsidian", glyph: ">_" },
+  { name: "TextEdit", folder: "Applications", tone: "lm-icon-slate", glyph: "Aa" },
+  { name: "Sublime Text", folder: "Applications", tone: "lm-icon-orange", glyph: "S" },
+  { name: "Notes", folder: "Applications", tone: "lm-icon-yellow", glyph: "N" },
+  { name: "System Settings", folder: "Applications", tone: "lm-icon-steel", glyph: "S" },
+  { name: "System Information", folder: "Utilities", tone: "lm-icon-blue", glyph: "i" },
+  { name: "Safari", folder: "Applications", tone: "lm-icon-cerulean", glyph: "S" },
+  { name: "Screenshot", folder: "Utilities", tone: "lm-icon-charcoal", glyph: "[]" },
+  { name: "Script Editor", folder: "Utilities", tone: "lm-icon-royal", glyph: "{}" },
+  { name: "Screen Sharing", folder: "Utilities", tone: "lm-icon-sky", glyph: "SS" },
+  { name: "Shortcuts", folder: "Applications", tone: "lm-icon-violet", glyph: "Sh" },
+  { name: "Stocks", folder: "Applications", tone: "lm-icon-midnight", glyph: "/\\" },
+  { name: "Stickies", folder: "Applications", tone: "lm-icon-amber", glyph: "St" },
+  { name: "Activity Monitor", folder: "Utilities", tone: "lm-icon-emerald", glyph: "~" },
+  { name: "Audio MIDI Setup", folder: "Utilities", tone: "lm-icon-cyan", glyph: "AM" },
+  { name: "Automator", folder: "Applications", tone: "lm-icon-indigo", glyph: "Au" },
+  { name: "Visual Studio Code", folder: "Applications", tone: "lm-icon-vscode", glyph: "VS" },
+  { name: "Calendar", folder: "Applications", tone: "lm-icon-red", glyph: "25" },
+  { name: "Calculator", folder: "Applications", tone: "lm-icon-tangerine", glyph: "+=" },
+  { name: "Mail", folder: "Applications", tone: "lm-icon-royal", glyph: "@" },
+  { name: "Messages", folder: "Applications", tone: "lm-icon-green", glyph: "M" },
+  { name: "Music", folder: "Applications", tone: "lm-icon-pink", glyph: "♪" },
+  { name: "Xcode", folder: "Applications", tone: "lm-icon-apple-blue", glyph: "X" },
+  { name: "Simulator", folder: "Xcode", tone: "lm-icon-light-sky", glyph: "[]" },
+];
+
+export function initThemeAndHero(deps = {}) {
+  const doc = deps.document ?? document;
+  const root = doc.documentElement;
+  const themeBtn = doc.getElementById("theme-toggle");
+  const shotButtons = Array.from(doc.querySelectorAll(".seg-btn"));
+  const shotDark = doc.getElementById("hero-shot-dark");
+  const shotLight = doc.getElementById("hero-shot-light");
+  const storage =
+    deps.storage !== undefined
+      ? deps.storage
+      : typeof localStorage !== "undefined"
+        ? localStorage
+        : null;
+
   function setTheme(theme) {
     root.setAttribute("data-theme", theme);
-    try {
-      localStorage.setItem("maclauncher-theme", theme);
-    } catch (_) {}
+    if (storage) {
+      try {
+        storage.setItem("maclauncher-theme", theme);
+      } catch {
+        // Ignore storage errors in restricted browsing contexts.
+      }
+    }
   }
 
   function setHeroShot(mode) {
-    shotButtons.forEach((btn) => {
+    for (const btn of shotButtons) {
       const active = btn.dataset.shot === mode;
       btn.classList.toggle("active", active);
       btn.setAttribute("aria-selected", String(active));
-    });
-    shotDark.classList.toggle("active", mode === "dark");
-    shotLight.classList.toggle("active", mode === "light");
+    }
+    if (shotDark) {
+      shotDark.classList.toggle("active", mode === "dark");
+    }
+    if (shotLight) {
+      shotLight.classList.toggle("active", mode === "light");
+    }
   }
 
-  try {
-    const saved = localStorage.getItem("maclauncher-theme");
-    if (saved === "light" || saved === "dark") {
-      setTheme(saved);
-      setHeroShot(saved);
+  if (storage) {
+    try {
+      const saved = storage.getItem("maclauncher-theme");
+      if (saved === "light" || saved === "dark") {
+        setTheme(saved);
+        setHeroShot(saved);
+      }
+    } catch {
+      // Ignore storage errors in restricted browsing contexts.
     }
-  } catch (_) {}
+  }
 
-  themeBtn.addEventListener("click", () => {
-    const next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
-    setTheme(next);
-    setHeroShot(next);
-  });
-
-  shotButtons.forEach((btn) => {
-    btn.addEventListener("click", () => setHeroShot(btn.dataset.shot));
-  });
-
-  // Copy buttons
-  document.querySelectorAll(".copy-btn").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      const text = btn.getAttribute("data-copy") || "";
-      try {
-        await navigator.clipboard.writeText(text);
-        const prev = btn.textContent;
-        btn.textContent = "Copied";
-        setTimeout(() => {
-          btn.textContent = prev;
-        }, 1400);
-      } catch (_) {}
+  if (themeBtn) {
+    themeBtn.addEventListener("click", () => {
+      const next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      setTheme(next);
+      setHeroShot(next);
     });
+  }
+
+  for (const btn of shotButtons) {
+    btn.addEventListener("click", () => setHeroShot(btn.dataset.shot));
+  }
+}
+
+export function initCopyButtons(deps = {}) {
+  const doc = deps.document ?? document;
+  const nav =
+    deps.navigator !== undefined
+      ? deps.navigator
+      : typeof navigator !== "undefined"
+        ? navigator
+        : null;
+  const setTimer = deps.setTimeout ?? ((fn, ms) => window.setTimeout(fn, ms));
+  const clearTimer = deps.clearTimeout ?? ((id) => window.clearTimeout(id));
+  const liveRegion =
+    deps.liveRegion !== undefined
+      ? deps.liveRegion
+      : typeof doc.querySelector === "function"
+        ? doc.querySelector("[data-live-status]")
+        : null;
+
+  function announce(message) {
+    if (!liveRegion) {
+      return;
+    }
+    liveRegion.textContent = "";
+    liveRegion.textContent = message;
+  }
+
+  const buttons = Array.from(doc.querySelectorAll("[data-copy]"));
+  for (const button of buttons) {
+    const originalLabel = (button.textContent || "Copy").trim() || "Copy";
+    let resetTimer = null;
+
+    button.addEventListener("click", async () => {
+      const text = button.dataset?.copy ?? button.getAttribute?.("data-copy") ?? "";
+      if (!text) {
+        return;
+      }
+      if (resetTimer !== null) {
+        clearTimer(resetTimer);
+      }
+      const canCopy = nav && nav.clipboard && typeof nav.clipboard.writeText === "function";
+      if (!canCopy) {
+        button.textContent = "Unavailable";
+        button.classList?.remove("is-copied");
+        announce("Clipboard unavailable");
+      } else {
+        try {
+          await nav.clipboard.writeText(text);
+          button.textContent = "Copied";
+          button.classList?.add("is-copied");
+          announce("Copied to clipboard");
+        } catch {
+          button.textContent = "Failed";
+          button.classList?.remove("is-copied");
+          announce("Copy failed");
+        }
+      }
+      resetTimer = setTimer(() => {
+        button.textContent = originalLabel;
+        button.classList?.remove("is-copied");
+        resetTimer = null;
+      }, 1600);
+    });
+  }
+}
+
+export async function initLatestRelease(deps = {}) {
+  const doc = deps.document ?? document;
+  const win = deps.window ?? (typeof window !== "undefined" ? window : null);
+  const storage = deps.storage !== undefined ? deps.storage : getCacheStorage(win);
+  const fetchImpl = deps.fetch ?? globalThis.fetch;
+  const now = deps.now ?? (() => Date.now());
+  const setTimer = deps.setTimeout ?? globalThis.setTimeout;
+  const clearTimer = deps.clearTimeout ?? globalThis.clearTimeout;
+  const AbortControllerImpl = deps.AbortController ?? globalThis.AbortController;
+  const timeoutMs = deps.timeoutMs ?? RELEASE_FETCH_TIMEOUT_MS;
+
+  const downloadLinks = Array.from(doc.querySelectorAll("[data-download-link]"));
+  const versionBadges = Array.from(doc.querySelectorAll("[data-release-version]"));
+  const installDownloadText = doc.getElementById("install-download-text");
+  const releaseMeta = doc.getElementById("release-meta");
+  const releaseNotesLink = doc.querySelector("[data-release-notes-link]");
+  const checksumCode = doc.querySelector("[data-checksum-code]");
+  const checksumCopyBtn = doc.querySelector("[data-checksum-copy]");
+
+  function applyRelease(release) {
+    for (const link of downloadLinks) {
+      link.href = release.downloadUrl;
+    }
+
+    if (release.version) {
+      for (const badge of versionBadges) {
+        badge.textContent = release.version;
+        badge.hidden = false;
+      }
+    }
+
+    const presentation = formatReleasePresentation(release);
+
+    if (installDownloadText) {
+      installDownloadText.textContent = presentation.installButtonLabel;
+    }
+
+    if (releaseNotesLink) {
+      releaseNotesLink.href = presentation.notesUrl;
+      releaseNotesLink.textContent = presentation.notesLabel;
+    }
+
+    if (releaseMeta) {
+      releaseMeta.textContent = presentation.metaText;
+    }
+
+    if (isSafeDmgAssetName(release.assetName)) {
+      const checksumCmd = `shasum -a 256 -c -- ${release.assetName}.sha256`;
+      if (checksumCode) {
+        checksumCode.textContent = checksumCmd;
+      }
+      if (checksumCopyBtn) {
+        checksumCopyBtn.dataset.copy = checksumCmd;
+      }
+    }
+  }
+
+  const release = await fetchLatestRelease({
+    storage,
+    now,
+    fetchImpl,
+    setTimeoutImpl: setTimer,
+    clearTimeoutImpl: clearTimer,
+    AbortControllerImpl,
+    timeoutMs,
   });
 
-  // Interactive Launcher Playground (faithful port of SearchEngine.swift scoring)
-  const APPS = [
-    { name: "Terminal", folder: "Utilities", color: "#1c212c", glyph: ">_" },
-    { name: "TextEdit", folder: "Applications", color: "#64748b", glyph: "Aa" },
-    { name: "Sublime Text", folder: "Applications", color: "#ea580c", glyph: "S" },
-    { name: "Notes", folder: "Applications", color: "#eab308", glyph: "N" },
-    { name: "System Settings", folder: "Applications", color: "#475569", glyph: "S" },
-    { name: "System Information", folder: "Utilities", color: "#3b82f6", glyph: "i" },
-    { name: "Safari", folder: "Applications", color: "#0284c7", glyph: "S" },
-    { name: "Screenshot", folder: "Utilities", color: "#334155", glyph: "[]" },
-    { name: "Script Editor", folder: "Utilities", color: "#2563eb", glyph: "{}" },
-    { name: "Screen Sharing", folder: "Utilities", color: "#0ea5e9", glyph: "SS" },
-    { name: "Shortcuts", folder: "Applications", color: "#7c3aed", glyph: "Sh" },
-    { name: "Stocks", folder: "Applications", color: "#0f172a", glyph: "/\\" },
-    { name: "Stickies", folder: "Applications", color: "#f59e0b", glyph: "St" },
-    { name: "Activity Monitor", folder: "Utilities", color: "#10b981", glyph: "~" },
-    { name: "Audio MIDI Setup", folder: "Utilities", color: "#06b6d4", glyph: "AM" },
-    { name: "Automator", folder: "Applications", color: "#6366f1", glyph: "Au" },
-    { name: "Visual Studio Code", folder: "Applications", color: "#007acc", glyph: "VS" },
-    { name: "Calendar", folder: "Applications", color: "#ef4444", glyph: "25" },
-    { name: "Calculator", folder: "Applications", color: "#f97316", glyph: "+=" },
-    { name: "Mail", folder: "Applications", color: "#2563eb", glyph: "@" },
-    { name: "Messages", folder: "Applications", color: "#22c55e", glyph: "M" },
-    { name: "Music", folder: "Applications", color: "#ec4899", glyph: "♪" },
-    { name: "Xcode", folder: "Applications", color: "#0a84ff", glyph: "X" },
-    { name: "Simulator", folder: "Xcode", color: "#38bdf8", glyph: "[]" }
-  ];
+  if (release && (release.version !== null || release.isDirectDownload)) {
+    applyRelease(release);
+    return release;
+  }
+
+  return null;
+}
+
+export function initLauncherDemo(deps = {}) {
+  const doc = deps.document ?? document;
+  const input = doc.getElementById("demo-input");
+  const clearBtn = doc.getElementById("demo-clear");
+  const listEl = doc.getElementById("demo-results");
+  const emptyEl = doc.getElementById("demo-empty");
+  const divTop = doc.getElementById("demo-divider-top");
+  const divBottom = doc.getElementById("demo-divider-bottom");
+  const footerEl = doc.getElementById("demo-footer");
+  const toastEl = doc.getElementById("demo-toast");
+
+  if (!input || !clearBtn || !listEl || !emptyEl || !divTop || !divBottom || !footerEl || !toastEl) {
+    return;
+  }
 
   const frecency = new Map();
   const queryAffinity = new Map();
@@ -125,7 +292,6 @@
       return 580 + Math.max(0, 25 - idx * 1.5) + (query.length / target.length) * 25;
     }
 
-    // Fuzzy subsequence
     let qi = 0;
     let consecutive = 0;
     let lastIdx = -1;
@@ -154,52 +320,45 @@
     return Math.max(100, Math.min(560, raw));
   }
 
-  function highlightName(displayName, query) {
+  function appendHighlightedName(container, displayName, query) {
     const norm = normalize(query);
     const lower = displayName.toLowerCase();
     const direct = lower.indexOf(norm);
     if (direct !== -1) {
-      return (
-        escapeHtml(displayName.slice(0, direct)) +
-        "<strong>" +
-        escapeHtml(displayName.slice(direct, direct + norm.length)) +
-        "</strong>" +
-        escapeHtml(displayName.slice(direct + norm.length))
-      );
+      if (direct > 0) {
+        container.appendChild(doc.createTextNode(displayName.slice(0, direct)));
+      }
+      const strong = doc.createElement("strong");
+      strong.textContent = displayName.slice(direct, direct + norm.length);
+      container.appendChild(strong);
+      if (direct + norm.length < displayName.length) {
+        container.appendChild(doc.createTextNode(displayName.slice(direct + norm.length)));
+      }
+      return;
     }
+
     const compact = norm.replace(/\s+/g, "");
     let qi = 0;
-    let html = "";
+    let plainBuffer = "";
     for (let i = 0; i < displayName.length; i++) {
       const ch = displayName[i];
       if (qi < compact.length && normalize(ch) === compact[qi]) {
-        html += "<strong>" + escapeHtml(ch) + "</strong>";
+        if (plainBuffer) {
+          container.appendChild(doc.createTextNode(plainBuffer));
+          plainBuffer = "";
+        }
+        const strong = doc.createElement("strong");
+        strong.textContent = ch;
+        container.appendChild(strong);
         qi++;
       } else {
-        html += escapeHtml(ch);
+        plainBuffer += ch;
       }
     }
-    return html;
+    if (plainBuffer) {
+      container.appendChild(doc.createTextNode(plainBuffer));
+    }
   }
-
-  function escapeHtml(str) {
-    return str.replace(/[&<>"']/g, (c) => ({
-      "&": "&amp;",
-      "<": "&lt;",
-      ">": "&gt;",
-      '"': "&quot;",
-      "'": "&#39;"
-    }[c]));
-  }
-
-  const input = document.getElementById("demo-input");
-  const clearBtn = document.getElementById("demo-clear");
-  const listEl = document.getElementById("demo-results");
-  const emptyEl = document.getElementById("demo-empty");
-  const divTop = document.getElementById("demo-divider-top");
-  const divBottom = document.getElementById("demo-divider-bottom");
-  const footerEl = document.getElementById("demo-footer");
-  const toastEl = document.getElementById("demo-toast");
 
   let currentResults = [];
   let selectedIndex = 0;
@@ -211,6 +370,55 @@
     toastTimer = setTimeout(() => {
       toastEl.textContent = "";
     }, 3200);
+  }
+
+  function renderRows(normQuery) {
+    const fragment = doc.createDocumentFragment();
+    currentResults.forEach((item, idx) => {
+      const isSel = idx === selectedIndex;
+
+      const li = doc.createElement("li");
+      li.className = isSel ? "lm-row selected" : "lm-row";
+      li.setAttribute("role", "option");
+      li.setAttribute("aria-selected", String(isSel));
+      li.dataset.idx = String(idx);
+
+      const icon = doc.createElement("div");
+      icon.className = `lm-app-icon ${item.app.tone}`;
+      icon.textContent = item.app.glyph;
+
+      const rowText = doc.createElement("div");
+      rowText.className = "lm-row-text";
+
+      const appName = doc.createElement("span");
+      appName.className = "lm-app-name";
+      appendHighlightedName(appName, item.app.name, normQuery);
+      rowText.appendChild(appName);
+
+      const badgeWrap = doc.createElement("div");
+      badgeWrap.className = "lm-badge-wrap";
+
+      if (item.boosted) {
+        const boost = doc.createElement("span");
+        boost.className = "lm-boost";
+        boost.textContent = "Boosted";
+        badgeWrap.appendChild(boost);
+      }
+
+      if (isSel) {
+        const pill = doc.createElement("span");
+        pill.className = "lm-open-pill";
+        pill.textContent = "Open";
+        badgeWrap.appendChild(pill);
+      }
+
+      li.appendChild(icon);
+      li.appendChild(rowText);
+      li.appendChild(badgeWrap);
+      fragment.appendChild(li);
+    });
+
+    listEl.replaceChildren(fragment);
   }
 
   function search(rawQuery) {
@@ -263,25 +471,6 @@
       footerEl.hidden = false;
       renderRows(q);
     }
-  }
-
-  function renderRows(normQuery) {
-    listEl.innerHTML = currentResults
-      .map((item, idx) => {
-        const isSel = idx === selectedIndex;
-        return `
-          <li class="lm-row${isSel ? " selected" : ""}" role="option" aria-selected="${isSel}" data-idx="${idx}">
-            <div class="lm-app-icon" style="background:${item.app.color}">${escapeHtml(item.app.glyph)}</div>
-            <div class="lm-row-text">
-              <span class="lm-app-name">${highlightName(item.app.name, normQuery)}</span>
-            </div>
-            <div class="lm-badge-wrap">
-              ${item.boosted ? '<span class="lm-boost">Boosted</span>' : ""}
-              ${isSel ? '<span class="lm-open-pill">Open</span>' : ""}
-            </div>
-          </li>`;
-      })
-      .join("");
   }
 
   function activateSelected(revealInFinder = false) {
@@ -338,14 +527,20 @@
     activateSelected(e.metaKey || e.ctrlKey);
   });
 
-  document.querySelectorAll(".chip").forEach((chip) => {
+  for (const chip of doc.querySelectorAll(".chip")) {
     chip.addEventListener("click", () => {
       input.value = chip.dataset.query || "";
       search(input.value);
       input.focus();
     });
-  });
+  }
 
-  // Initial render
   search(input.value);
-})();
+}
+
+if (typeof document !== "undefined" && typeof window !== "undefined") {
+  initThemeAndHero();
+  initCopyButtons();
+  initLauncherDemo();
+  initLatestRelease();
+}

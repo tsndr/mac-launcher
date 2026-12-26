@@ -10,6 +10,7 @@
 		0368E02025DE4273AA723A76 /* LauncherViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = DBCF258A007C872D876FF747 /* LauncherViewModel.swift */; };
 		03840667F17998CB76C7E16D /* DirectoryWatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3836D93B157C19DF738566C /* DirectoryWatcher.swift */; };
 		0F2262DA2DCED809C6365A35 /* CalculatorEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA93A97C27944A419EBB0D41 /* CalculatorEngine.swift */; };
+		1970ADB3A7DDFC7C9849AF78 /* AppQuitManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE6BDA73598866EE7910696D /* AppQuitManagerTests.swift */; };
 		2E0EBC57998A89CB5589E053 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5029AFD061D435D2529A0D49 /* Assets.xcassets */; };
 		2ED761A5A150CE0134A7D69C /* LauncherSearchField.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAFF824095725CC1694A2B41 /* LauncherSearchField.swift */; };
 		3445ED7E627578B4032815E8 /* MacLauncherApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC4861440A5AA964EED128F8 /* MacLauncherApp.swift */; };
@@ -25,6 +26,7 @@
 		6FDD283ACD9B2FF5AD771AF3 /* AppScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 413507C2379F3372EAF530F7 /* AppScanner.swift */; };
 		92702D4AE948D27900712F49 /* CalculatorEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8103A7DFD0FDD708A478D89 /* CalculatorEngineTests.swift */; };
 		96B7D1060D61743D108F0663 /* SearchEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FAC2BC4A070BABAC77C6CBB /* SearchEngineTests.swift */; };
+		9D76D3B22DC0EC52715A5083 /* AppQuitManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABD96C9585DD0CB7F93CE812 /* AppQuitManager.swift */; };
 		A2237817EF912B5966C4CA4F /* FrecencyStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2946473C6F27D268E32E53D0 /* FrecencyStoreTests.swift */; };
 		A39037E3E406BAA145471808 /* SettingsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76719905177499D612179E07 /* SettingsStore.swift */; };
 		A7D94CFF0B03855CC5F2D25D /* AppEntry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F14E3CDA095E44D08D7D536 /* AppEntry.swift */; };
@@ -74,7 +76,9 @@
 		8F14E3CDA095E44D08D7D536 /* AppEntry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppEntry.swift; sourceTree = "<group>"; };
 		A07FB43201312CB8BA8E8932 /* ServiceManagement.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = ServiceManagement.framework; path = System/Library/Frameworks/ServiceManagement.framework; sourceTree = SDKROOT; };
 		A5EEBCB811E90FCD60BEE28F /* HotKeyRecorderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotKeyRecorderView.swift; sourceTree = "<group>"; };
+		ABD96C9585DD0CB7F93CE812 /* AppQuitManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppQuitManager.swift; sourceTree = "<group>"; };
 		BA93A97C27944A419EBB0D41 /* CalculatorEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalculatorEngine.swift; sourceTree = "<group>"; };
+		BE6BDA73598866EE7910696D /* AppQuitManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppQuitManagerTests.swift; sourceTree = "<group>"; };
 		C00E3E0373BC22467FCF56A1 /* Carbon.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Carbon.framework; path = System/Library/Frameworks/Carbon.framework; sourceTree = SDKROOT; };
 		C82BBF717C535C5F91F7A214 /* MacLauncher.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MacLauncher.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		CAFF824095725CC1694A2B41 /* LauncherSearchField.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LauncherSearchField.swift; sourceTree = "<group>"; };
@@ -145,6 +149,7 @@
 		74C1F037EE2F4FB1B32501A8 /* MacLauncherTests */ = {
 			isa = PBXGroup;
 			children = (
+				BE6BDA73598866EE7910696D /* AppQuitManagerTests.swift */,
 				1BB29172744AC0CC2BD7C458 /* AppScannerTests.swift */,
 				59977578F9994A036662F2F2 /* AppTrashManagerTests.swift */,
 				F8103A7DFD0FDD708A478D89 /* CalculatorEngineTests.swift */,
@@ -189,6 +194,7 @@
 		B970A2C91332AABD9D3211CC /* Platform */ = {
 			isa = PBXGroup;
 			children = (
+				ABD96C9585DD0CB7F93CE812 /* AppQuitManager.swift */,
 				EE0CA94897654E0D186E86FE /* AppTrashManager.swift */,
 				EB5B20ABDB75130DA0858DB7 /* HotKeyManager.swift */,
 				0F6708898D385D0349D4B622 /* IconCache.swift */,
@@ -343,6 +349,7 @@
 				E3551E8190A0C2958B7E4C50 /* AppDelegate.swift in Sources */,
 				A7D94CFF0B03855CC5F2D25D /* AppEntry.swift in Sources */,
 				AB52524B9DA359C7C4986353 /* AppIndexCoordinator.swift in Sources */,
+				9D76D3B22DC0EC52715A5083 /* AppQuitManager.swift in Sources */,
 				6FDD283ACD9B2FF5AD771AF3 /* AppScanner.swift in Sources */,
 				58C818F88F815F6B6F1AA2B7 /* AppTrashManager.swift in Sources */,
 				0F2262DA2DCED809C6365A35 /* CalculatorEngine.swift in Sources */,
@@ -367,6 +374,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				1970ADB3A7DDFC7C9849AF78 /* AppQuitManagerTests.swift in Sources */,
 				6653527C8588CE66DC5AFEBB /* AppScannerTests.swift in Sources */,
 				C60ED427865E326A0F804267 /* AppTrashManagerTests.swift in Sources */,
 				92702D4AE948D27900712F49 /* CalculatorEngineTests.swift in Sources */,

@@ -42,6 +42,7 @@ final class LauncherViewModel {
     private(set) var items: [LauncherItem] = []
     private(set) var selectedIndex: Int = 0
     private(set) var focusGeneration: Int = 0
+    private(set) var runningStateGeneration: Int = 0
     private(set) var duplicateDisplayNames: Set<String> = []
 
     @ObservationIgnored private var apps: [AppEntry] = []
@@ -54,6 +55,8 @@ final class LauncherViewModel {
     @ObservationIgnored private let onCopyResult: (String) -> Void
     @ObservationIgnored private let canTrashApp: (AppEntry) -> Bool
     @ObservationIgnored private let onTrashApp: (AppEntry) -> Bool
+    @ObservationIgnored private let canQuitApp: (AppEntry) -> Bool
+    @ObservationIgnored private let onQuitApp: (AppEntry) -> Bool
     @ObservationIgnored var onDismiss: () -> Void
     @ObservationIgnored var onPreferredHeightChanged: ((CGFloat) -> Void)?
 
@@ -108,6 +111,12 @@ final class LauncherViewModel {
         return canTrashApp(result.app)
     }
 
+    var canQuitSelectedApp: Bool {
+        _ = runningStateGeneration
+        guard let result = selectedResult else { return false }
+        return canQuitApp(result.app)
+    }
+
     init(
         searchEngine: SearchEngine = SearchEngine(),
         calculatorEngine: CalculatorEngine = CalculatorEngine(),
@@ -120,6 +129,10 @@ final class LauncherViewModel {
             AppTrashManager.canTrashApp(at: $0.url, bundleIdentifier: $0.bundleIdentifier)
         },
         onTrashApp: @escaping (AppEntry) -> Bool = { _ in false },
+        canQuitApp: @escaping (AppEntry) -> Bool = {
+            AppQuitManager.canQuitApp($0)
+        },
+        onQuitApp: @escaping (AppEntry) -> Bool = { _ in false },
         onDismiss: @escaping () -> Void = {}
     ) {
         self.searchEngine = searchEngine
@@ -131,6 +144,8 @@ final class LauncherViewModel {
         self.onCopyResult = onCopyResult
         self.canTrashApp = canTrashApp
         self.onTrashApp = onTrashApp
+        self.canQuitApp = canQuitApp
+        self.onQuitApp = onQuitApp
         self.onDismiss = onDismiss
     }
 
@@ -149,8 +164,13 @@ final class LauncherViewModel {
         selectedIndex = 0
         duplicateDisplayNames = []
         focusGeneration &+= 1
+        runningStateGeneration &+= 1
         onPreferredHeightChanged?(preferredPanelHeight)
         onRefreshCatalog()
+    }
+
+    func refreshRunningState() {
+        runningStateGeneration &+= 1
     }
 
     func moveSelectionUp() {
@@ -194,6 +214,15 @@ final class LauncherViewModel {
             apps.removeAll { $0.id == result.app.id }
             updateResults(preservingSelectionAt: previousIndex)
         }
+        return true
+    }
+
+    @discardableResult
+    func quitSelectedApp() -> Bool {
+        guard let result = selectedResult else { return false }
+        guard canQuitApp(result.app) else { return false }
+        guard onQuitApp(result.app) else { return false }
+        onDismiss()
         return true
     }
 

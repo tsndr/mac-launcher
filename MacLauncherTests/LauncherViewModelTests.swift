@@ -190,17 +190,38 @@ final class LauncherViewModelTests: XCTestCase {
         XCTAssertEqual(copiedValues, ["4"])
     }
 
-    func testPanelCommandQTriggersQuitAndCommandVPastesIntoFocusedField() throws {
-        let vm = LauncherViewModel(
-            frecencyStore: FrecencyStore(fileURL: nil),
-            onLaunchApp: { _ in },
-            onRevealInFinder: { _ in }
-        )
-        let panel = LauncherPanel(viewModel: vm, iconCache: IconCache())
-        var quitCount = 0
-        panel.onQuit = { quitCount += 1 }
+    func testPanelCommandShiftQQuitsLauncherCommandQQuitsSelectedRunningAppAndCommandVPastes() throws {
+        let store = FrecencyStore(fileURL: nil)
+        let runningApp = makeApp("Safari")
+        let stoppedApp = makeApp("Slack")
+        var runningAppIDs: Set<String> = [runningApp.id]
+        var quitApps: [AppEntry] = []
+        var dismissCount = 0
 
-        let quitEvent = try XCTUnwrap(NSEvent.keyEvent(
+        let vm = LauncherViewModel(
+            frecencyStore: store,
+            onLaunchApp: { _ in },
+            onRevealInFinder: { _ in },
+            canQuitApp: { runningAppIDs.contains($0.id) },
+            onQuitApp: { app in
+                guard runningAppIDs.contains(app.id) else { return false }
+                quitApps.append(app)
+                runningAppIDs.remove(app.id)
+                return true
+            },
+            onDismiss: { dismissCount += 1 }
+        )
+        vm.updateCatalog([runningApp, stoppedApp])
+        vm.query = "s"
+
+        let panel = LauncherPanel(viewModel: vm, iconCache: IconCache())
+        var quitLauncherCount = 0
+        panel.onQuitSelectedApp = { [weak vm] in
+            vm?.quitSelectedApp() ?? false
+        }
+        panel.onQuit = { quitLauncherCount += 1 }
+
+        let cmdQEvent = try XCTUnwrap(NSEvent.keyEvent(
             with: .keyDown,
             location: .zero,
             modifierFlags: .command,
@@ -212,8 +233,49 @@ final class LauncherViewModelTests: XCTestCase {
             isARepeat: false,
             keyCode: UInt16(kVK_ANSI_Q)
         ))
-        XCTAssertTrue(panel.performKeyEquivalent(with: quitEvent))
-        XCTAssertEqual(quitCount, 1)
+
+        let cmdShiftQEvent = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown,
+            location: .zero,
+            modifierFlags: [.command, .shift],
+            timestamp: 0,
+            windowNumber: panel.windowNumber,
+            context: nil,
+            characters: "Q",
+            charactersIgnoringModifiers: "Q",
+            isARepeat: false,
+            keyCode: UInt16(kVK_ANSI_Q)
+        ))
+
+        // Select non-running app: Cmd+Q does nothing and does not quit Mac Launcher
+        let stoppedIndex = try XCTUnwrap(vm.results.firstIndex { $0.app == stoppedApp })
+        vm.select(index: stoppedIndex)
+        XCTAssertFalse(vm.canQuitSelectedApp)
+        XCTAssertTrue(panel.performKeyEquivalent(with: cmdQEvent))
+        XCTAssertTrue(quitApps.isEmpty)
+        XCTAssertEqual(dismissCount, 0)
+        XCTAssertEqual(quitLauncherCount, 0)
+
+        // Select running app: Cmd+Q quits the selected app and dismisses the panel
+        let runningIndex = try XCTUnwrap(vm.results.firstIndex { $0.app == runningApp })
+        vm.select(index: runningIndex)
+        XCTAssertTrue(vm.canQuitSelectedApp)
+        XCTAssertTrue(panel.performKeyEquivalent(with: cmdQEvent))
+        XCTAssertEqual(quitApps, [runningApp])
+        XCTAssertEqual(dismissCount, 1)
+        XCTAssertEqual(quitLauncherCount, 0)
+        XCTAssertFalse(vm.canQuitSelectedApp)
+
+        // Calculator result: Cmd+Q is a no-op
+        vm.query = "2 + 2"
+        XCTAssertTrue(vm.isCalculatorSelected)
+        XCTAssertFalse(vm.canQuitSelectedApp)
+        XCTAssertFalse(vm.quitSelectedApp())
+        XCTAssertEqual(dismissCount, 1)
+
+        // Cmd+Shift+Q quits Mac Launcher itself
+        XCTAssertTrue(panel.performKeyEquivalent(with: cmdShiftQEvent))
+        XCTAssertEqual(quitLauncherCount, 1)
 
         // Verify Command+V pastes into the focused text field inside the panel
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 200, height: 30))
@@ -245,6 +307,25 @@ final class LauncherViewModelTests: XCTestCase {
         ))
         XCTAssertTrue(panel.performKeyEquivalent(with: pasteEvent))
         XCTAssertEqual(field.stringValue, "12 + 34")
+    }
+
+    func testMainMenuBindsQuitMacLauncherToCommandShiftQ() throws {
+        let suiteName = "MacLauncherTests.Menu.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let delegate = AppDelegate(
+            settingsStore: SettingsStore(defaults: defaults),
+            frecencyStore: FrecencyStore(fileURL: nil),
+            indexCoordinator: AppIndexCoordinator(directories: [], additionalApps: [])
+        )
+        let mainMenu = delegate.makeMainMenu()
+        let appSubmenu = try XCTUnwrap(mainMenu.items.first?.submenu)
+        let quitItem = try XCTUnwrap(appSubmenu.items.first { $0.title == "Quit Mac Launcher" })
+
+        XCTAssertEqual(quitItem.action, #selector(NSApplication.terminate(_:)))
+        XCTAssertEqual(quitItem.keyEquivalent.lowercased(), "q")
+        XCTAssertEqual(quitItem.keyEquivalentModifierMask, [.command, .shift])
     }
 
     func testCommandBackspaceTrashesSelectedAppAndPreservesSelection() throws {

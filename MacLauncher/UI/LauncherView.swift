@@ -118,6 +118,9 @@ struct LauncherView: View {
             } else {
                 keyHint("↩", label: "Open")
                 keyHint("⌘↩", label: "Reveal in Finder")
+                if viewModel.canQuitSelectedApp {
+                    keyHint("⌘Q", label: "Quit")
+                }
                 if viewModel.canTrashSelectedApp {
                     keyHint("⌘⌫", label: "Move to Trash")
                 }

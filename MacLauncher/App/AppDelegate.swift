@@ -42,12 +42,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
         setupMainMenu()
         setupLauncher()
+        setupWorkspaceObservers()
         setupIndexing()
         setupHotKey()
         updateMenuBarVisibility()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        NSWorkspace.shared.notificationCenter.removeObserver(self)
         closeMenuBarDropdown()
         hotKeyManager.unregister()
         indexCoordinator.stop()
@@ -77,16 +79,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
     }
 
-    private func setupMainMenu() {
+    func makeMainMenu() -> NSMenu {
         let mainMenu = NSMenu()
 
         let appMenuItem = NSMenuItem()
         let appMenu = NSMenu()
-        appMenu.addItem(
-            withTitle: "Quit Mac Launcher",
+        let quitItem = NSMenuItem(
+            title: "Quit Mac Launcher",
             action: #selector(NSApplication.terminate(_:)),
-            keyEquivalent: "q"
+            keyEquivalent: "Q"
         )
+        quitItem.keyEquivalentModifierMask = [.command, .shift]
+        appMenu.addItem(quitItem)
         appMenuItem.submenu = appMenu
         mainMenu.addItem(appMenuItem)
 
@@ -104,7 +108,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         editMenuItem.submenu = editMenu
         mainMenu.addItem(editMenuItem)
 
-        NSApp.mainMenu = mainMenu
+        return mainMenu
+    }
+
+    private func setupMainMenu() {
+        NSApp.mainMenu = makeMainMenu()
     }
 
     private func setupLauncher() {
@@ -137,6 +145,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                     NSSound.beep()
                     return false
                 }
+            },
+            canQuitApp: { app in
+                AppQuitManager.canQuitApp(app)
+            },
+            onQuitApp: { app in
+                AppQuitManager.quitApp(app)
             }
         )
 
@@ -146,6 +160,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
         panel.onTrashApp = { [weak viewModel] in
             viewModel?.trashSelectedApp() ?? false
+        }
+        panel.onQuitSelectedApp = { [weak viewModel] in
+            viewModel?.quitSelectedApp() ?? false
         }
         panel.onQuit = {
             NSApp.terminate(nil)
@@ -159,6 +176,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
         self.launcherViewModel = viewModel
         self.launcherPanel = panel
+    }
+
+    private func setupWorkspaceObservers() {
+        let workspaceCenter = NSWorkspace.shared.notificationCenter
+        workspaceCenter.addObserver(
+            self,
+            selector: #selector(handleWorkspaceApplicationsChanged(_:)),
+            name: NSWorkspace.didLaunchApplicationNotification,
+            object: nil
+        )
+        workspaceCenter.addObserver(
+            self,
+            selector: #selector(handleWorkspaceApplicationsChanged(_:)),
+            name: NSWorkspace.didTerminateApplicationNotification,
+            object: nil
+        )
+    }
+
+    @objc private func handleWorkspaceApplicationsChanged(_ notification: Notification) {
+        launcherViewModel?.refreshRunningState()
     }
 
     private func setupIndexing() {

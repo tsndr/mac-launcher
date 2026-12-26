@@ -19,6 +19,7 @@ final class LauncherPanel: NSPanel, NSWindowDelegate {
     var onDismissed: (() -> Void)?
     var onRevealInFinder: (() -> Void)?
     var onTrashApp: (() -> Bool)?
+    var onQuitSelectedApp: (() -> Bool)?
     var onQuit: (() -> Void)?
 
     init(viewModel: LauncherViewModel, iconCache: IconCache) {
@@ -92,7 +93,7 @@ final class LauncherPanel: NSPanel, NSWindowDelegate {
 
             switch event.charactersIgnoringModifiers?.lowercased() {
             case "q":
-                onQuit?()
+                _ = onQuitSelectedApp?()
                 return true
             case "v":
                 return sendEditAction(#selector(NSText.paste(_:)))
@@ -107,10 +108,16 @@ final class LauncherPanel: NSPanel, NSWindowDelegate {
             default:
                 break
             }
-        } else if flags == [.command, .shift],
-                  event.charactersIgnoringModifiers?.lowercased() == "z"
-        {
-            return sendEditAction(Selector(("redo:")))
+        } else if flags == [.command, .shift] {
+            switch event.charactersIgnoringModifiers?.lowercased() {
+            case "q":
+                onQuit?()
+                return true
+            case "z":
+                return sendEditAction(Selector(("redo:")))
+            default:
+                break
+            }
         }
 
         return super.performKeyEquivalent(with: event)

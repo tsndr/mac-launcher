@@ -84,13 +84,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
         let appMenuItem = NSMenuItem()
         let appMenu = NSMenu()
-        let quitItem = NSMenuItem(
-            title: "Quit Mac Launcher",
+        appMenu.addItem(
+            withTitle: "Quit Mac Launcher",
             action: #selector(NSApplication.terminate(_:)),
-            keyEquivalent: "Q"
+            keyEquivalent: ""
         )
-        quitItem.keyEquivalentModifierMask = [.command, .shift]
-        appMenu.addItem(quitItem)
         appMenuItem.submenu = appMenu
         mainMenu.addItem(appMenuItem)
 
@@ -170,9 +168,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
         panel.onQuitSelectedApp = { [weak viewModel] in
             viewModel?.quitSelectedApp() ?? false
-        }
-        panel.onQuit = {
-            NSApp.terminate(nil)
         }
         viewModel.onDismiss = { [weak panel] in
             panel?.hidePanel()

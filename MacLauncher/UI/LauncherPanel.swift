@@ -20,7 +20,6 @@ final class LauncherPanel: NSPanel, NSWindowDelegate {
     var onRevealInFinder: (() -> Void)?
     var onTrashApp: (() -> Bool)?
     var onQuitSelectedApp: (() -> Bool)?
-    var onQuit: (() -> Void)?
 
     init(viewModel: LauncherViewModel, iconCache: IconCache) {
         let initialSize = Self.panelSize(forContentHeight: LauncherViewModel.Layout.searchBarHeight)
@@ -108,16 +107,9 @@ final class LauncherPanel: NSPanel, NSWindowDelegate {
             default:
                 break
             }
-        } else if flags == [.command, .shift] {
-            switch event.charactersIgnoringModifiers?.lowercased() {
-            case "q":
-                onQuit?()
-                return true
-            case "z":
-                return sendEditAction(Selector(("redo:")))
-            default:
-                break
-            }
+        } else if flags == [.command, .shift],
+                  event.charactersIgnoringModifiers?.lowercased() == "z" {
+            return sendEditAction(Selector(("redo:")))
         }
 
         return super.performKeyEquivalent(with: event)

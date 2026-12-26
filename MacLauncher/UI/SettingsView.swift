@@ -159,7 +159,7 @@ struct SettingsView: View {
             DropdownActionRow(
                 title: "Quit Mac Launcher",
                 systemImage: nil,
-                trailingText: "⇧⌘Q",
+                trailingText: nil,
                 action: onQuit
             )
             .padding(.horizontal, 8)

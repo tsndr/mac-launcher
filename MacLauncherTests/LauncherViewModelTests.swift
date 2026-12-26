@@ -190,7 +190,7 @@ final class LauncherViewModelTests: XCTestCase {
         XCTAssertEqual(copiedValues, ["4"])
     }
 
-    func testPanelCommandShiftQQuitsLauncherCommandQQuitsSelectedRunningAppAndCommandVPastes() throws {
+    func testPanelCommandQQuitsSelectedRunningAppCommandShiftQIsIgnoredAndCommandVPastes() throws {
         let store = FrecencyStore(fileURL: nil)
         let runningApp = makeApp("Safari")
         let stoppedApp = makeApp("Slack")
@@ -215,11 +215,9 @@ final class LauncherViewModelTests: XCTestCase {
         vm.query = "s"
 
         let panel = LauncherPanel(viewModel: vm, iconCache: IconCache())
-        var quitLauncherCount = 0
         panel.onQuitSelectedApp = { [weak vm] in
             vm?.quitSelectedApp() ?? false
         }
-        panel.onQuit = { quitLauncherCount += 1 }
 
         let cmdQEvent = try XCTUnwrap(NSEvent.keyEvent(
             with: .keyDown,
@@ -254,7 +252,6 @@ final class LauncherViewModelTests: XCTestCase {
         XCTAssertTrue(panel.performKeyEquivalent(with: cmdQEvent))
         XCTAssertTrue(quitApps.isEmpty)
         XCTAssertEqual(dismissCount, 0)
-        XCTAssertEqual(quitLauncherCount, 0)
 
         // Select running app: Cmd+Q quits the selected app and dismisses the panel
         let runningIndex = try XCTUnwrap(vm.results.firstIndex { $0.app == runningApp })
@@ -263,7 +260,6 @@ final class LauncherViewModelTests: XCTestCase {
         XCTAssertTrue(panel.performKeyEquivalent(with: cmdQEvent))
         XCTAssertEqual(quitApps, [runningApp])
         XCTAssertEqual(dismissCount, 1)
-        XCTAssertEqual(quitLauncherCount, 0)
         XCTAssertFalse(vm.canQuitSelectedApp)
 
         // Calculator result: Cmd+Q is a no-op
@@ -273,9 +269,8 @@ final class LauncherViewModelTests: XCTestCase {
         XCTAssertFalse(vm.quitSelectedApp())
         XCTAssertEqual(dismissCount, 1)
 
-        // Cmd+Shift+Q quits Mac Launcher itself
-        XCTAssertTrue(panel.performKeyEquivalent(with: cmdShiftQEvent))
-        XCTAssertEqual(quitLauncherCount, 1)
+        // Cmd+Shift+Q is not handled by the panel
+        XCTAssertFalse(panel.performKeyEquivalent(with: cmdShiftQEvent))
 
         // Verify Command+V pastes into the focused text field inside the panel
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 200, height: 30))
@@ -309,7 +304,7 @@ final class LauncherViewModelTests: XCTestCase {
         XCTAssertEqual(field.stringValue, "12 + 34")
     }
 
-    func testMainMenuBindsQuitMacLauncherToCommandShiftQ() throws {
+    func testMainMenuQuitMacLauncherHasNoKeyEquivalent() throws {
         let suiteName = "MacLauncherTests.Menu.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName)!
         defer { defaults.removePersistentDomain(forName: suiteName) }
@@ -324,8 +319,7 @@ final class LauncherViewModelTests: XCTestCase {
         let quitItem = try XCTUnwrap(appSubmenu.items.first { $0.title == "Quit Mac Launcher" })
 
         XCTAssertEqual(quitItem.action, #selector(NSApplication.terminate(_:)))
-        XCTAssertEqual(quitItem.keyEquivalent.lowercased(), "q")
-        XCTAssertEqual(quitItem.keyEquivalentModifierMask, [.command, .shift])
+        XCTAssertEqual(quitItem.keyEquivalent, "")
     }
 
     func testCommandBackspaceTrashesSelectedAppAndPreservesSelection() throws {

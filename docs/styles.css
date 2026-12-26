@@ -12,6 +12,7 @@
   --accent: #0a84ff;
   --accent-bright: #5ac8fa;
   --accent-soft: rgba(10, 132, 255, 0.22);
+  --accent-amber: #fbbf24;
   --bg-inset: rgba(7, 10, 18, 0.56);
   --badge-green-bg: rgba(16, 185, 129, 0.16);
   --badge-green-fg: #34d399;
@@ -39,6 +40,7 @@
   --accent: #007aff;
   --accent-bright: #0284c7;
   --accent-soft: rgba(0, 122, 255, 0.14);
+  --accent-amber: #b45309;
   --bg-inset: rgba(15, 23, 42, 0.04);
   --badge-green-bg: rgba(16, 185, 129, 0.14);
   --badge-green-fg: #047857;
@@ -261,18 +263,38 @@ kbd {
   color: var(--text);
 }
 
-.version-pill {
+.version-pill,
+.star-count-pill {
   padding: 2px 8px;
   border-radius: 999px;
   font-size: 0.76rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  background: rgba(255, 255, 255, 0.20);
+  background: rgba(148, 163, 184, 0.22);
   color: inherit;
 }
 
-.version-pill[hidden] {
+.btn-primary .version-pill {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.version-pill[hidden],
+.star-count-pill[hidden] {
   display: none;
+}
+
+.star-icon {
+  color: var(--accent-amber);
+  flex-shrink: 0;
+}
+
+.btn-star:hover {
+  border-color: rgba(251, 191, 36, 0.45);
+  box-shadow: 0 6px 22px rgba(245, 185, 82, 0.20);
+}
+
+.header-star-btn {
+  gap: 6px;
 }
 
 .sr-only {

@@ -39,7 +39,16 @@ import {
   formatReleasePresentation,
 } from "../lib/release-resolver.js";
 
-import { initCopyButtons, initLatestRelease } from "../app.js";
+import {
+  REPO_API_URL,
+  REPO_STATS_CACHE_KEY,
+  REPO_STATS_CACHE_TTL_MS,
+  resolveRepoStats,
+  readCachedRepoStats,
+  writeCachedRepoStats,
+} from "../lib/repo-stats.js";
+
+import { initCopyButtons, initLatestRelease, initRepoStars } from "../app.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const docsDir = path.resolve(__dirname, "..");
@@ -186,6 +195,9 @@ test("index.html includes required interactive IDs and download hooks used by ap
     "data-release-notes-link",
     "data-checksum-code",
     "data-checksum-copy",
+    "data-star-count",
+    "data-star-count-value",
+    "data-star-count-unit",
     "data-live-status",
   ]) {
     assert.ok(indexHtml.includes(attr), `missing ${attr} hook in index.html`);
@@ -923,6 +935,134 @@ test("initLatestRelease handles cache hit, fetch success, stale fallback, 403/42
   }
 });
 
+test("repo-stats validates payloads and caches minimal sanitized stats", () => {
+  assert.equal(REPO_API_URL, "https://api.github.com/repos/tsndr/mac-launcher");
+  assert.equal(REPO_STATS_CACHE_TTL_MS, 10 * 60 * 1000);
+
+  assert.deepEqual(resolveRepoStats({ stargazers_count: 0 }), { stars: 0 });
+  assert.deepEqual(resolveRepoStats({ stargazers_count: 42 }), { stars: 42 });
+  for (const invalid of [null, undefined, [], {}, { stargazers_count: -1 }, { stargazers_count: 1.5 }]) {
+    assert.equal(resolveRepoStats(invalid), null);
+  }
+
+  const storage = createMemoryStorage();
+  const t0 = 1_700_000_000_000;
+  assert.equal(
+    writeCachedRepoStats(storage, { stargazers_count: 33, description: "Extra raw field" }, t0),
+    true,
+  );
+  const rawStored = storage.getItem(REPO_STATS_CACHE_KEY);
+  assert.doesNotMatch(rawStored, /Extra raw field/);
+  assert.deepEqual(JSON.parse(rawStored).data, { stars: 33 });
+  assert.deepEqual(readCachedRepoStats(storage, t0 + 60_000), { stars: 33 });
+  assert.equal(readCachedRepoStats(storage, t0 + REPO_STATS_CACHE_TTL_MS), null);
+});
+
+test("initRepoStars hides 0 stars, formats singular/plural counts, and caches results", async () => {
+  function createStarsDom() {
+    const badges = [0, 1].map(() => {
+      const valueEl = { textContent: "" };
+      const unitEl = { textContent: " stars" };
+      return {
+        hidden: true,
+        textContent: "",
+        valueEl,
+        unitEl,
+        querySelector(sel) {
+          if (sel === "[data-star-count-value]") return valueEl;
+          if (sel === "[data-star-count-unit]") return unitEl;
+          return null;
+        },
+      };
+    });
+    const doc = {
+      querySelectorAll: (sel) => (sel === "[data-star-count]" ? badges : []),
+    };
+    return { doc, badges };
+  }
+
+  const t0 = 1_700_000_000_000;
+
+  // 0 stars keeps badge hidden
+  {
+    const dom = createStarsDom();
+    const storage = createMemoryStorage();
+    await initRepoStars({
+      document: dom.doc,
+      storage,
+      now: () => t0,
+      fetch: async () => ({
+        ok: true,
+        status: 200,
+        headers: new Headers(),
+        json: async () => ({ stargazers_count: 0 }),
+      }),
+    });
+    assert.equal(dom.badges[0].hidden, true);
+    assert.equal(dom.badges[1].hidden, true);
+  }
+
+  // 1 star uses singular unit
+  {
+    const dom = createStarsDom();
+    const storage = createMemoryStorage();
+    await initRepoStars({
+      document: dom.doc,
+      storage,
+      now: () => t0,
+      fetch: async () => ({
+        ok: true,
+        status: 200,
+        headers: new Headers(),
+        json: async () => ({ stargazers_count: 1 }),
+      }),
+    });
+    assert.equal(dom.badges[0].hidden, false);
+    assert.equal(dom.badges[0].valueEl.textContent, "1");
+    assert.equal(dom.badges[0].unitEl.textContent, " star");
+  }
+
+  // >1 stars formats locale count and fresh cache hit skips network
+  {
+    const dom = createStarsDom();
+    const storage = createMemoryStorage();
+    let fetchCalls = 0;
+    await initRepoStars({
+      document: dom.doc,
+      storage,
+      now: () => t0,
+      fetch: async () => {
+        fetchCalls++;
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers(),
+          json: async () => ({ stargazers_count: 1200 }),
+        };
+      },
+    });
+    assert.equal(fetchCalls, 1);
+    for (const badge of dom.badges) {
+      assert.equal(badge.hidden, false);
+      assert.equal(badge.valueEl.textContent, "1,200");
+      assert.equal(badge.unitEl.textContent, " stars");
+    }
+
+    const dom2 = createStarsDom();
+    await initRepoStars({
+      document: dom2.doc,
+      storage,
+      now: () => t0 + 30_000,
+      fetch: async () => {
+        fetchCalls++;
+        throw new Error("should use cache");
+      },
+    });
+    assert.equal(fetchCalls, 1);
+    assert.equal(dom2.badges[0].valueEl.textContent, "1,200");
+  }
+});
+
 test("site static security, integrity, and accessibility checks", () => {
   const localRefs = new Set();
   const refPattern = /(?:src|href|srcset)\s*=\s*["']([^"']+)["']/gi;
@@ -948,6 +1088,7 @@ test("site static security, integrity, and accessibility checks", () => {
   assert.ok(localRefs.has("app.js"), "Expected app.js reference");
   assert.ok(localRefs.has("lib/github-client.js"), "Expected lib/github-client.js reference");
   assert.ok(localRefs.has("lib/release-resolver.js"), "Expected lib/release-resolver.js reference");
+  assert.ok(localRefs.has("lib/repo-stats.js"), "Expected lib/repo-stats.js reference");
 
   for (const relPath of localRefs) {
     const resolved = path.resolve(docsDir, relPath);
@@ -997,7 +1138,7 @@ test("site static security, integrity, and accessibility checks", () => {
       .filter((f) => f.endsWith(".js"))
       .map((f) => path.join(docsDir, "lib", f)),
   ];
-  assert.ok(jsFiles.length >= 3, "Expected docs/*.js and docs/lib/*.js files");
+  assert.ok(jsFiles.length >= 4, "Expected docs/*.js and docs/lib/*.js files");
   for (const filePath of jsFiles) {
     const source = fs.readFileSync(filePath, "utf8");
     assert.doesNotMatch(
